@@ -15,9 +15,10 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULT = ROOT / 'test-results' / 'review-browser.json'
-SCREENSHOTS = ROOT / 'output' / 'review-browser'
-PLAN_KEY = 'testflow-plan-v2'
-PREF_KEY = 'testflow-optimizer-preferences-v2'
+SCREENSHOTS = (Path(os.environ['TESTFLOW_SCREENSHOTS']) / 'review-browser'
+               if os.environ.get('TESTFLOW_SCREENSHOTS') else ROOT / 'output' / 'review-browser')
+PLAN_KEY = 'testflow-studio-v1'
+PREF_KEY = 'testflow-studio-optimizer-v2'
 checks, failures, errors, workers = [], [], [], []
 evidence = {}
 
@@ -39,7 +40,7 @@ def plan(**extra):
 
 
 def saved(page):
-    return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))', PLAN_KEY)
+    return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key)).state', PLAN_KEY)
 
 
 def prefs(page):
@@ -48,47 +49,95 @@ def prefs(page):
 
 def upload(page, value, accepted=True):
     body = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode('utf-8')
-    page.locator('#import-file').set_input_files(dict(name='review-fixture.json', mimeType='application/json', buffer=body))
-    expect(page.locator('#toast')).to_contain_text('方案已载入' if accepted else '未载入')
+    page.locator('[data-ui="library"]').click()
+    page.locator('#file').set_input_files(dict(name='review-fixture.json', mimeType='application/json', buffer=body))
+    if accepted:
+        page.locator('[data-ui="confirmLoad"]').click()
+        expect(page.locator('#toast')).to_contain_text('已载入方案')
+        expect(page.locator('#mainModal')).not_to_be_visible()
+    else:
+        expect(page.locator('#editError')).to_be_visible()
+        expect(page.locator('#editError')).not_to_be_empty()
+        expect(page.locator('[data-ui="confirmLoad"]')).to_have_count(0)
+        page.locator('#mainModal .mhead [data-ui="close"]').click()
 
 
 def open_detail(page, identifier):
-    control = page.locator('#' + identifier)
+    control = page.locator(f'[data-of-fold="{identifier}"]')
     if not control.evaluate('(el)=>el.open'):
+        # Chromium queues the native toggle event after changing the open
+        # attribute. Wait for it before a selection can redraw the panel.
+        control.evaluate('''el => {
+            el.addEventListener('toggle', () => {
+                if (el.open) el.dataset.testOpened = 'true';
+            }, {once: true});
+        }''')
         control.locator('summary').first.click()
+        expect(control).to_have_attribute('data-test-opened', 'true')
+    expect(control).to_have_attribute('open', '')
 
 
 def ready(page):
-    expect(page.locator('#capacity-card')).to_have_attribute('data-auto-advice-status', 'ready', timeout=45000)
-    expect(page.locator('#auto-advice-status')).to_contain_text('自动分析完成')
+    # The comparison runs on the overview too, while its detailed panel is hidden.
+    expect(page.locator('#of-output .of-status')).to_contain_text('已比较', timeout=45000)
+    expect(page.locator('#of-output #of-progress')).to_have_count(0)
+
+
+def navigate(page, section):
+    page.locator(f'#globalNav [data-val="{section}"]').click()
+    expect(page.locator(f'#{section}-page')).to_be_visible()
 
 
 def optimizer(page):
-    page.locator('#tab-optimizer').click()
+    navigate(page, 'opt')
     expect(page.locator('#optimizer-resource')).to_be_visible()
 
 
 def option(page, key, value):
-    page.locator('[data-opt-option="' + key + '"]').set_checked(value)
+    control = page.locator(f'[data-of-toggle="{key}"]')
+    if control.is_checked() != value:
+        control.click()
+    assert control.is_checked() == value
 
 
 def number(page, key, value):
-    page.locator('[data-opt-number="' + key + '"]').fill(str(value))
+    page.locator(f'[data-of-num="{key}"]').fill(str(value))
 
 
-def comparison(page, label, container='#optimizer-results'):
-    return page.locator(container + ' .optimizer-comparison tbody tr').filter(has_text=label).first
+def comparison(page, label, container='#of-output'):
+    rows = page.locator(container + ' table.of-table:not(.of-pool) tbody tr')
+    return rows.filter(has=page.locator('th[scope="row"]').filter(has_text=label)).first.locator('td').nth(1)
+
+
+def summary_metric(page, label):
+    return page.locator('.of-overview > div').filter(has_text=label).locator('strong')
 
 
 def download_json(page):
+    page.locator('[data-ui="export"]').click()
     with page.expect_download() as pending:
-        page.locator('#save-plan').click()
+        page.locator('[data-ui="json"]').click()
     return json.loads(Path(pending.value.path()).read_text(encoding='utf-8'))
 
 
-def ensure_sidebar(page):
-    if page.locator('#sidebar-toggle').get_attribute('aria-expanded') != 'true':
-        page.locator('#sidebar-toggle').click()
+def open_settings(page):
+    navigate(page, 'home')
+    page.locator('[data-ui="config"][data-val="global"]').click()
+    expect(page.locator('#editorForm')).to_be_visible()
+
+
+def apply_settings(page):
+    page.locator('[data-ui="applyEdit"]').click()
+    expect(page.locator('#mainModal')).not_to_be_visible()
+
+
+def blocked(page):
+    expect(page.locator('#optimizer-resource')).to_have_value('shared')
+    expect(page.locator('#of-progress')).to_have_text('已暂停方案优化')
+    expect(page.locator('#of-output [data-of="rerun"]')).to_have_count(0)
+    expect(page.locator('#of-output [data-of="preview"]')).to_have_count(0)
+    expect(page.locator('#advice')).to_contain_text('已暂停优化')
+    assert prefs(page)['resource'] == 'shared'
 
 
 def capture(page, filename):
@@ -140,23 +189,27 @@ def main():
             optimizer(page)
             option(page, 'allowModes', False)
             option(page, 'allowArrival', True)
-            page.locator('#optimizer-goal').select_option('wait')
+            page.locator('[data-of-set="goal"]').select_option('wait')
             ready(page)
-            expect(comparison(page, '人均在场时长').locator('td').nth(2)).to_have_text('9 分')
-            expect(comparison(page, '峰值在场').locator('td').nth(2)).to_have_text('5 人')
-            ensure_sidebar(page)
-            open_detail(page, 'arrival-section')
-            page.locator('#arrival-mode').select_option('auto')
-            page.locator('[data-time="global.arrivalLead"][data-part="minutes"]').fill('10')
-            page.locator('#arrival-mode').select_option('all')
+            open_detail(page, 'all')
+            expect(comparison(page, '人均在场时间')).to_have_text('9 分')
+            expect(comparison(page, '峰值在场')).to_have_text('5 人')
+            open_settings(page)
+            page.locator('[data-ui="configTab"][data-val="arrival"]').click()
+            page.locator('select[name="arrivalMode"]').select_option('auto')
+            page.locator('input[name="arrivalLeadmin"]').fill('10')
+            page.locator('select[name="arrivalMode"]').select_option('all')
+            apply_settings(page)
+            optimizer(page)
             ready(page)
             assert float(saved(page)['arrivalLead']) == 600
-            expect(comparison(page, '人均在场时长').locator('td').nth(2)).to_have_text('14 分')
-            expect(comparison(page, '峰值在场').locator('td').nth(2)).to_have_text('7 人')
-            page.locator('#optimizer-preview').click()
-            expect(comparison(page, '人均在场时长', '#optimizer-confirm').locator('td').nth(2)).to_have_text('14 分')
-            expect(comparison(page, '峰值在场', '#optimizer-confirm').locator('td').nth(2)).to_have_text('7 人')
-            page.locator('[data-close="optimizer-confirm"]').first.click()
+            open_detail(page, 'all')
+            expect(comparison(page, '人均在场时间')).to_have_text('14 分')
+            expect(comparison(page, '峰值在场')).to_have_text('7 人')
+            page.locator('[data-of="preview"]').click()
+            expect(comparison(page, '人均在场时间', '#of-modal')).to_have_text('14 分')
+            expect(comparison(page, '峰值在场', '#of-modal')).to_have_text('7 人')
+            page.locator('#of-modal [data-of="close"]').first.click()
             assert saved(page)['arrivalMode'] == 'all'
             evidence['hiddenLead'] = dict(beforeMeanOnsite=540, beforePeak=5, afterMeanOnsite=840, afterPeak=7)
             capture(page, 'hidden-lead-confirmation.png')
@@ -165,21 +218,21 @@ def main():
             page = attach(plan(n=20, stations=[station('A'), station('B')]))
             optimizer(page)
             page.locator('#optimizer-resource').select_option('shared')
-            ensure_sidebar(page)
-            page.locator('#n').fill('21')
-            page.locator('#n').press('Tab')
-            page.locator('[data-mode="全员逐站完成"]').click()
-            expect(page.locator('#optimizer-resource')).to_have_value('shared')
-            expect(page.locator('#optimizer-run')).to_be_disabled()
-            open_detail(page, 'optimizer-manual')
-            expect(page.locator('#optimizer-manual-run')).to_be_disabled()
-            expect(page.locator('#capacity-card')).to_have_attribute('data-auto-advice-status', 'blocked')
-            assert prefs(page)['resource'] == 'shared'
+            open_settings(page)
+            page.locator('[name="n"]').fill('21')
+            page.locator('[data-ui="pickMode"][data-val="全员逐站完成"]').click()
+            apply_settings(page)
+            assert saved(page)['n'] == 21 and saved(page)['mode'] == '全员逐站完成'
+            optimizer(page)
+            blocked(page)
+            option(page, 'allowCapacity', True)
+            open_detail(page, 'manual')
+            expect(page.locator('#of-trial')).to_be_disabled()
             page.reload()
             optimizer(page)
-            expect(page.locator('#optimizer-resource')).to_have_value('shared')
-            expect(page.locator('#optimizer-run')).to_be_disabled()
-            assert page.locator('#optimizer-preview').count() == 0
+            blocked(page)
+            open_detail(page, 'manual')
+            expect(page.locator('#of-trial')).to_be_disabled()
 
         def automatic_groups_manual():
             fixture = plan(n=20, mode='分组轮转', groups='', stations=[station('A', duration=120), station('B', duration=120)])
@@ -187,23 +240,26 @@ def main():
             optimizer(page)
             option(page, 'allowModes', False)
             option(page, 'allowCapacity', True)
-            page.locator('[data-opt-cap-max="0"]').fill('2')
-            page.locator('[data-opt-cap-max="1"]').fill('2')
-            open_detail(page, 'optimizer-manual')
-            page.locator('[data-opt-target="0"]').fill('2')
-            page.locator('[data-opt-target="1"]').fill('2')
-            page.locator('#optimizer-manual-run').click()
-            expect(page.locator('#optimizer-result-title')).to_contain_text('手动方案', timeout=30000)
-            expect(comparison(page, '开场至收尾').locator('td').nth(2)).to_have_text('20 分')
+            page.locator('[data-of-num="cap0"]').fill('2')
+            page.locator('[data-of-num="cap1"]').fill('2')
+            open_detail(page, 'manual')
+            page.locator('[data-of-num="target0"]').fill('2')
+            page.locator('[data-of-num="target1"]').fill('2')
+            page.locator('#of-trial').click()
+            expect(page.locator('[data-of="manual"][aria-pressed="true"]')).to_have_text('手动方案', timeout=30000)
+            expect(comparison(page, '开场至收尾')).to_have_text('20 分')
             assert saved(page)['groups'] == ''
-            page.locator('#optimizer-preview').click()
-            expect(page.locator('#optimizer-confirm-apply')).to_be_disabled()
-            page.locator('#optimizer-confirm-reviewed').check()
-            page.locator('#optimizer-confirm-apply').click()
+            page.locator('[data-of="preview"]').click()
+            expect(page.locator('[data-of="apply"]')).to_be_disabled()
+            page.locator('#of-reviewed').check()
+            page.locator('[data-of="apply"]').click()
             assert [s['cap'] for s in saved(page)['stations']] == [2, 2]
-            page.locator('[data-format="mixed"]').click()
-            expect(page.locator('#optimizer-undo')).to_be_visible()
-            page.locator('#optimizer-undo').click()
+            open_settings(page)
+            page.locator('[data-ui="format"][data-val="mixed"]').click()
+            apply_settings(page)
+            optimizer(page)
+            expect(page.locator('#opt-page [data-of="undo"]')).to_be_visible()
+            page.locator('#opt-page [data-of="undo"]').click()
             assert saved(page)['groups'] == '' and [s['cap'] for s in saved(page)['stations']] == [1, 1]
             assert saved(page)['format'] == 'mixed'
 
@@ -211,53 +267,62 @@ def main():
             page = attach(plan(n=6, mode='分组轮转', groups=2, stations=[station('A'), station('B')]))
             optimizer(page)
             option(page, 'allowModes', False)
-            open_detail(page, 'optimizer-extra-limits')
+            open_detail(page, 'limits')
             number(page, 'arrivalsLimit', 1)
             ready(page)
-            expect(comparison(page, '到场').locator('td').nth(2)).to_contain_text('1')
-            expect(comparison(page, '到场').locator('td').nth(4)).to_contain_text('满足')
-            page.locator('#tab-arrivals').click()
-            expect(page.locator('.schedule-caption')).to_contain_text('1 个到场波次、2 个接待组')
+            open_detail(page, 'all')
+            expect(summary_metric(page, '到场波次')).to_have_text('1 波')
+            expect(page.locator('[data-of-fold="pool"] summary')).to_contain_text('1 个符合条件')
+            assert prefs(page)['options']['arrivalsLimit'] == 1
+            navigate(page, 'arrivals')
+            expect(page.locator('#arrivals-page .schedule-caption')).to_contain_text('1 个到场波次 · 2 个接待组')
             expect(page.locator('.arrival-table tbody tr')).to_have_count(2)
-            expect(page.locator('.arrival-table tbody tr').nth(0).locator('td').first).to_contain_text('第 1 波')
-            expect(page.locator('.arrival-table tbody tr').nth(1).locator('td').first).to_contain_text('第 1 波')
+            expect(page.locator('.arrival-table tbody tr td:nth-child(2)')).to_have_text(['第 1 波', '第 1 波'])
+            expect(page.locator('.arrival-table tbody tr td:nth-child(3)')).to_have_text(['1', '2'])
 
         def shared_undo():
             page = attach(plan(n=20, mode='分组轮转', groups=2, stations=[station('A', duration=120), station('B', duration=120)]))
             optimizer(page)
             option(page, 'allowModes', False)
             option(page, 'allowCapacity', True)
-            page.locator('[data-opt-cap-max="0"]').fill('2')
-            page.locator('[data-opt-cap-max="1"]').fill('2')
+            page.locator('[data-of-num="cap0"]').fill('2')
+            page.locator('[data-of-num="cap1"]').fill('2')
             ready(page)
-            page.locator('#optimizer-preview').click()
-            page.locator('#optimizer-confirm-reviewed').check()
-            page.locator('#optimizer-confirm-apply').click()
+            page.locator('[data-of="preview"]').click()
+            page.locator('#of-reviewed').check()
+            page.locator('[data-of="apply"]').click()
             assert [s['cap'] for s in saved(page)['stations']] == [2, 2]
             page.locator('#optimizer-resource').select_option('shared')
-            page.locator('#optimizer-undo').click()
+            page.locator('#opt-page [data-of="undo"]').click()
             assert [s['cap'] for s in saved(page)['stations']] == [1, 1]
-            expect(page.locator('#optimizer-resource')).to_have_value('shared')
-            expect(page.locator('#optimizer-run')).to_be_disabled()
-            open_detail(page, 'optimizer-manual')
-            expect(page.locator('#optimizer-manual-run')).to_be_disabled()
+            blocked(page)
+            open_detail(page, 'manual')
+            expect(page.locator('#of-trial')).to_be_disabled()
             assert prefs(page)['resource'] == 'shared'
 
         def onsite_limit():
             page = attach(plan())
             optimizer(page)
             option(page, 'allowModes', False)
+            open_detail(page, 'limits')
             number(page, 'onsiteLimit', 2)
             ready(page)
-            expect(comparison(page, '峰值在场').locator('td').nth(4)).to_contain_text('超出')
-            expect(page.locator('#capacity-hint')).to_contain_text('峰值在场')
-            assert page.locator('#optimizer-preview').count() == 0
+            open_detail(page, 'all')
+            expect(summary_metric(page, '峰值在场人数')).to_have_text('3 人')
+            expect(page.locator('.of-summary')).to_contain_text('当前超出峰值在场人数上限')
+            expect(page.locator('#advice')).to_contain_text('峰值在场人数超出上限')
+            expect(page.locator('[data-of-fold="pool"] summary')).to_contain_text('0 个符合条件')
+            expect(page.locator('[data-of="preview"]')).to_have_count(0)
             number(page, 'onsiteLimit', '1.5')
-            expect(page.locator('#optimizer-run')).to_be_disabled()
-            expect(page.locator('#optimizer-error')).not_to_be_empty()
+            expect(page.locator('#of-progress')).to_have_text('请检查优化条件')
+            expect(page.locator('#of-error')).not_to_be_empty()
+            expect(page.locator('[data-of-num="onsiteLimit"]')).to_have_attribute('aria-invalid', 'true')
+            expect(page.locator('[data-of="preview"]')).to_have_count(0)
             number(page, 'onsiteLimit', 3)
             ready(page)
-            expect(comparison(page, '峰值在场').locator('td').nth(4)).to_contain_text('满足')
+            expect(page.locator('[data-of-fold="pool"] summary')).to_contain_text('1 个符合条件')
+            expect(page.locator('.of-summary')).not_to_contain_text('超出')
+            assert prefs(page)['options']['onsiteLimit'] == 3
 
         def secondary_benefit():
             fixture = plan(n=20, arrivalLead=300, stations=[station('A', duration=120), station('B', duration=120)])
@@ -266,14 +331,14 @@ def main():
             option(page, 'allowModes', False)
             option(page, 'allowArrival', True)
             ready(page)
-            expect(page.locator('#capacity-hint')).to_contain_text('另有辅助方案')
-            expect(page.locator('#capacity-hint')).to_contain_text('人均累计等待')
-            expect(page.locator('#capacity-hint')).to_contain_text('需要权衡')
-            expect(page.locator('#auto-advice-secondary')).to_be_visible()
-            page.locator('#auto-advice-secondary').click()
-            expect(comparison(page, '人均累计等待').locator('td').nth(2)).to_have_text('0 秒')
-            expect(comparison(page, '到场').locator('td').nth(2)).to_contain_text('20')
-            expect(page.locator('#optimizer-preview')).to_be_visible()
+            expect(page.locator('#advice')).to_contain_text('人均少等')
+            expect(page.locator('#of-output .of-add')).to_contain_text('辅助方案可人均少等')
+            expect(page.locator('#of-output .of-add')).to_contain_text('到场波次增加 19 波')
+            page.locator('#of-output [data-of="secondary"]').click()
+            open_detail(page, 'all')
+            expect(comparison(page, '人均累计等待')).to_have_text('0 秒')
+            expect(comparison(page, '到场')).to_contain_text('20')
+            expect(page.locator('[data-of="preview"]')).to_be_visible()
             assert saved(page)['arrivalMode'] == 'all'
             capture(page, 'secondary-benefit.png')
 
@@ -283,38 +348,47 @@ def main():
             option(page, 'allowModes', False)
             ready(page)
             original = saved(page)
-            open_detail(page, 'optimizer-stress')
-            page.locator('#optimizer-stress-percent').fill('50')
-            page.locator('#optimizer-stress-arrival-policy').select_option('fixed')
-            page.locator('#optimizer-stress-run').click()
-            expect(page.locator('#optimizer-stress-result')).to_contain_text('保持原通知到场表', timeout=30000)
-            expect(comparison(page, '人均累计等待', '#optimizer-stress-result').locator('td').nth(2)).to_have_text('30 秒')
-            expect(comparison(page, '人均在场时长', '#optimizer-stress-result').locator('td').nth(2)).to_have_text('2 分')
-            page.locator('#optimizer-stress-arrival-policy').select_option('replan')
-            expect(page.locator('#optimizer-stress-result')).to_be_empty()
-            page.locator('#optimizer-stress-run').click()
-            expect(page.locator('#optimizer-stress-result')).to_contain_text('重新规划到场表', timeout=30000)
-            expect(comparison(page, '人均累计等待', '#optimizer-stress-result').locator('td').nth(2)).to_have_text('0 秒')
+            open_detail(page, 'stress')
+            page.locator('[data-of-num="percent"]').fill('50')
+            page.locator('[data-of-set="policy"]').select_option('fixed')
+            expect(page.locator('[data-of-fold="stress"]')).to_have_attribute('open', '')
+            expect(page.locator('[data-of-num="percent"]')).to_have_value('50')
+            page.locator('[data-of="stress"]').click()
+            expect(page.locator('[data-of-set="policy"]')).to_have_value('fixed')
+            expect(comparison(page, '人均累计等待', '#of-stress-result')).to_have_text('30 秒')
+            expect(comparison(page, '人均在场时间', '#of-stress-result')).to_have_text('2 分')
+            page.locator('[data-of-set="policy"]').select_option('replan')
+            expect(page.locator('#of-stress-result table')).to_have_count(0)
+            expect(page.locator('[data-of-fold="stress"]')).to_have_attribute('open', '')
+            expect(page.locator('[data-of-num="percent"]')).to_have_value('50')
+            page.locator('[data-of="stress"]').click()
+            expect(page.locator('[data-of-set="policy"]')).to_have_value('replan')
+            expect(comparison(page, '人均累计等待', '#of-stress-result')).to_have_text('0 秒')
             assert saved(page) == original
             evidence['stress'] = dict(percent=50, fixedMeanWait=30, replanMeanWait=0)
             capture(page, 'stress-notice-policy.png')
 
         def coverage_window():
             page = attach(plan(n=1, arrivalMode='auto', arrivalLead=300, stations=[station(duration=10)]))
-            expect(page.locator('#summary-bar')).to_contain_text('场地覆盖 5 分 10 秒')
-            expect(page.locator('#summary-bar')).to_contain_text('-00:05:00')
+            for slot, key, value in [(0, 'coverageDuration', '5 分 10 秒'), (1, 'earliestArrival', '-00:05:00')]:
+                metric = page.locator(f'[data-ui="metric"][data-val="{slot}"]')
+                metric.click()
+                page.locator(f'[data-ui="setMetric"][data-val="{slot}-{key}"]').click()
+                expect(metric.locator('.statNum')).to_have_attribute('title', value)
             optimizer(page)
             ready(page)
-            expect(comparison(page, '场地覆盖').locator('td').nth(2)).to_have_text('5 分 10 秒')
+            open_detail(page, 'all')
+            expect(summary_metric(page, '场地覆盖')).to_have_text('5 分 10 秒')
             evidence['coverage'] = dict(openingToClose=10, firstArrival=-300, coverageSeconds=310)
 
         def backup_context():
             page = attach(plan(n=20, stations=[station('A'), station('B')]))
             optimizer(page)
             option(page, 'allowCapacity', True)
-            page.locator('[data-opt-cap-max="0"]').fill('3')
-            page.locator('[data-opt-cap-max="1"]').fill('2')
-            page.locator('#optimizer-goal').select_option('wait')
+            page.locator('[data-of-num="cap0"]').fill('3')
+            page.locator('[data-of-num="cap1"]').fill('2')
+            page.locator('[data-of-set="goal"]').select_option('wait')
+            open_detail(page, 'limits')
             number(page, 'onsiteLimit', 7)
             page.locator('#optimizer-resource').select_option('shared')
             shared_backup = download_json(page)
@@ -324,19 +398,21 @@ def main():
             destination = attach(shared_backup)
             optimizer(destination)
             expect(destination.locator('#optimizer-resource')).to_have_value('shared')
-            expect(destination.locator('#optimizer-run')).to_be_disabled()
-            expect(destination.locator('#optimizer-goal')).to_have_value('wait')
-            expect(destination.locator('[data-opt-cap-max="0"]')).to_have_value('3')
-            expect(destination.locator('[data-opt-number="onsiteLimit"]')).to_have_value('7')
+            blocked(destination)
+            expect(destination.locator('[data-of-set="goal"]')).to_have_value('wait')
+            expect(destination.locator('[data-of-num="cap0"]')).to_have_value('3')
+            expect(destination.locator('[data-of-num="onsiteLimit"]')).to_have_value('7')
             page.locator('#optimizer-resource').select_option('independent')
             independent_backup = download_json(page)
             assert independent_backup['optimizerContext']['resource'] == 'independent'
             upload(destination, independent_backup)
+            optimizer(destination)
             expect(destination.locator('#optimizer-resource')).to_have_value('shared')
-            expect(destination.locator('#optimizer-run')).to_be_disabled()
+            blocked(destination)
             unconfirmed_backup = copy.deepcopy(independent_backup)
             unconfirmed_backup['optimizerContext']['resource'] = 'unconfirmed'
             upload(destination, unconfirmed_backup)
+            optimizer(destination)
             expect(destination.locator('#optimizer-resource')).to_have_value('shared')
             destination = attach(independent_backup)
             optimizer(destination)
@@ -359,7 +435,7 @@ def main():
             assert saved(destination) == before_plan and prefs(destination) == before_preferences
             upload(destination, b'{', accepted=False)
             assert saved(destination) == before_plan and prefs(destination) == before_preferences
-            destination.locator('#optimizer-goal').select_option('peak')
+            destination.locator('[data-of-set="goal"]').select_option('peak')
             old = plan(version=3, n=4)
             del old['arrivalMode']
             upload(destination, old)
@@ -370,22 +446,29 @@ def main():
         def invalid_input_and_reload():
             page = attach(plan())
             ready(page)
-            ensure_sidebar(page)
-            page.locator('#n').fill('0')
-            page.locator('#n').press('Tab')
-            expect(page.locator('#validation-banner')).to_be_visible()
-            expect(page.locator('#save-plan')).to_be_disabled()
-            expect(page.locator('#export-csv')).to_be_disabled()
-            expect(page.locator('#capacity-card')).to_be_hidden()
-            assert page.locator('#optimizer-preview').count() == 0
+            previous = saved(page)
+            open_settings(page)
+            page.locator('[name="n"]').fill('0')
+            page.locator('[data-ui="applyEdit"]').click()
+            expect(page.locator('#editError')).to_be_visible()
+            expect(page.locator('#estimate')).to_be_empty()
+            expect(page.locator('#mainModal:modal')).to_be_visible()
+            assert saved(page) == previous
+            # Invalid edits stay in a modal draft. The active plan remains valid.
             page.reload()
-            ensure_sidebar(page)
-            expect(page.locator('#n')).to_have_value('0')
-            expect(page.locator('#save-plan')).to_be_disabled()
-            page.locator('#n').fill('3')
-            page.locator('#n').press('Tab')
+            assert saved(page) == previous
+            page.locator('[data-ui="library"]').click()
+            page.locator('[data-ui="restoreDraft"]').click()
+            expect(page.locator('[name="n"]')).to_have_value('0')
+            expect(page.locator('#editError')).to_be_visible()
+            page.locator('[name="n"]').fill('4')
+            expect(page.locator('#editError')).to_be_hidden()
+            apply_settings(page)
             ready(page)
-            expect(page.locator('#save-plan')).to_be_enabled()
+            assert saved(page)['n'] == 4
+            assert download_json(page)['n'] == 4
+            page.locator('[data-ui="library"]').click()
+            expect(page.locator('[data-ui="restoreDraft"]')).to_have_count(0)
 
         def responsive_widths():
             widths = [360, 390, 768, 1100, 1440]
@@ -415,16 +498,16 @@ def main():
             backup = download_json(page)
             assert backup['optimizerContext']['version'] == 1
             assert backup['n'] == 24 and len(backup['stations']) == 5
-            page.locator('#export-csv').click()
+            page.locator('[data-ui="export"]').click()
             with page.expect_download() as pending:
-                page.locator('#export-excel').click()
+                page.locator('[data-ui="xlsx"]').click()
             with zipfile.ZipFile(pending.value.path()) as workbook:
                 assert workbook.testzip() is None
                 sheets = [name for name in workbook.namelist() if name.startswith('xl/worksheets/sheet') and name.endswith('.xml')]
                 assert len(sheets) == 4
-            page.locator('#export-csv').click()
+            page.locator('[data-ui="export"]').click()
             with page.expect_download() as pending:
-                page.locator('#export-raw-csv').click()
+                page.locator('[data-ui="csv"]').click()
             csv = Path(pending.value.path()).read_text(encoding='utf-8-sig')
             assert '到场波次' in csv and len(csv.splitlines()) > 120
             assert external == [], external
@@ -441,7 +524,7 @@ def main():
         run('Fixed-notice duration stress reports 30 seconds waiting while replanning reports zero', fixed_notice_stress)
         run('Early attendance displays a 310-second coverage window for a 10-second task', coverage_window)
         run('JSON restores optimization context, preserves shared blocks, rechecks independence and rejects invalid imports atomically', backup_context)
-        run('Invalid actual inputs disable export/application, survive reload and recover after repair', invalid_input_and_reload)
+        run('Invalid drafts block application, survive reload without changing the active plan and export after repair', invalid_input_and_reload)
         run('Real HTTP page has no document overflow at 360 / 390 / 768 / 1100 / 1440 pixels', responsive_widths)
         run('Offline file startup analyzes automatically and exports JSON context, XLSX and CSV without external requests', offline_file)
         if errors:

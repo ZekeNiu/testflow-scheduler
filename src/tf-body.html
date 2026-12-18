@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f6f7">
+<meta name="description" content="为多站点体能测试安排工位、排程和到场波次，比较总时长与等待时间。">
+<meta name="testflow-release" content="studio-2.0">
+<title>TestFlow · 测试排程</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23242426'/%3E%3Cpath d='M7 10h22M10 17h15M14 24h7' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<!--STYLES-->
+</head>
+<body>
+<a href="#main" class="skip">跳转到排程</a>
+<header class="mast"><div class="frame top">
+<button class="brand" data-ui="go" data-val="home" aria-label="TestFlow 排程总览">TestFlow</button>
+<nav id="globalNav" aria-label="主导航"></nav>
+<div class="topActions" id="topActions"></div>
+</div></header>
+<main id="main" class="frame" tabindex="-1">
+ <section id="home-page">
+ <section class="card planSummary" aria-label="方案概览">
+  <div class="pagebar">
+   <div class="planTitle"><button id="planName" data-ui="rename" title="修改方案名称"></button><div id="quick"></div></div>
+   <button class="btn raised" type="button" data-ui="config" data-val="global">排程设置</button>
+  </div>
+  <div id="invalid" role="alert" hidden></div>
+  <div class="stats" id="values"></div>
+ </section>
+ <section id="board" class="card">
+  <section id="station-editor" aria-label="测试站点"></section>
+  <div id="timeline"></div>
+  <div class="boardFoot">
+   <div id="manage"></div><div id="advice"></div>
+  </div>
+ </section>
+ <section id="operations"></section>
+ </section>
+ <section id="details-page" hidden></section>
+ <section id="arrivals-page" hidden></section>
+ <section id="opt-page" hidden></section>
+<footer><button type="button" data-ui="help">使用说明</button></footer>
+</main>
+<div id="hint" role="tooltip" hidden></div>
+<div id="popup" popover="auto"></div>
+<dialog id="mainModal" aria-labelledby="mtitle"></dialog>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<!--SCRIPTS-->
+</body></html>
