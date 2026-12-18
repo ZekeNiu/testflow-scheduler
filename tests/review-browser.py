@@ -65,7 +65,15 @@ def upload(page, value, accepted=True):
 def open_detail(page, identifier):
     control = page.locator(f'[data-of-fold="{identifier}"]')
     if not control.evaluate('(el)=>el.open'):
+        # Chromium queues the native toggle event after changing the open
+        # attribute. Wait for it before a selection can redraw the panel.
+        control.evaluate('''el => {
+            el.addEventListener('toggle', () => {
+                if (el.open) el.dataset.testOpened = 'true';
+            }, {once: true});
+        }''')
         control.locator('summary').first.click()
+        expect(control).to_have_attribute('data-test-opened', 'true')
     expect(control).to_have_attribute('open', '')
 
 
@@ -343,12 +351,16 @@ def main():
             open_detail(page, 'stress')
             page.locator('[data-of-num="percent"]').fill('50')
             page.locator('[data-of-set="policy"]').select_option('fixed')
+            expect(page.locator('[data-of-fold="stress"]')).to_have_attribute('open', '')
+            expect(page.locator('[data-of-num="percent"]')).to_have_value('50')
             page.locator('[data-of="stress"]').click()
             expect(page.locator('[data-of-set="policy"]')).to_have_value('fixed')
             expect(comparison(page, '人均累计等待', '#of-stress-result')).to_have_text('30 秒')
             expect(comparison(page, '人均在场时间', '#of-stress-result')).to_have_text('2 分')
             page.locator('[data-of-set="policy"]').select_option('replan')
             expect(page.locator('#of-stress-result table')).to_have_count(0)
+            expect(page.locator('[data-of-fold="stress"]')).to_have_attribute('open', '')
+            expect(page.locator('[data-of-num="percent"]')).to_have_value('50')
             page.locator('[data-of="stress"]').click()
             expect(page.locator('[data-of-set="policy"]')).to_have_value('replan')
             expect(comparison(page, '人均累计等待', '#of-stress-result')).to_have_text('0 秒')
