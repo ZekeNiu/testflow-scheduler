@@ -58,6 +58,7 @@ def generate(page, count=None):
         expect(page.locator('.of-pool tbody tr')).to_have_count(count)
 
 def manual(page):
+    generate(page)
     open_detail(page,'manual')
     page.locator('#of-trial').click()
     expect(page.locator('[data-of="manual"]')).to_have_attribute('aria-pressed','true',timeout=20000)
@@ -172,7 +173,8 @@ with sync_playwright() as pw:
         expect(page.locator('.of-summary')).to_contain_text('该方案超出开场至收尾上限')
         expect(page.locator('[data-of=preview]')).to_have_count(0)
         page.locator('#of-output [data-of=rerun]').click();generate(page,4)
-        expect(page.locator('.of-summary')).to_contain_text('未找到符合上限的调整')
+        expect(page.locator('[data-of-fold=pool] summary')).to_contain_text('0 个符合条件')
+        expect(page.locator('.of-pool tbody small')).to_have_count(4)
         expect(page.locator('[data-of=preview]')).to_have_count(0)
         num(page,'totalLimit',20);manual(page);expect(page.locator('[data-of=preview]')).to_be_visible()
         check('Manual vectors and automatic search share resource bounds, upper-limit checks and application restrictions')
@@ -273,6 +275,7 @@ with sync_playwright() as pw:
         nostorage=attach(browser,worker=False,storage=False);nav(nostorage,'opt');generate(nostorage,2)
         check('No-worker fallback and unavailable-storage operation remain usable')
         extra=attach(browser);extra_initial=saved(extra)
+        expect(extra.locator('[data-of=hide]')).to_be_visible()
         extra.locator('[data-of=hide]').focus();extra.keyboard.press('Enter')
         expect(extra.locator('#advice')).to_be_hidden()
         select_metric(extra)
