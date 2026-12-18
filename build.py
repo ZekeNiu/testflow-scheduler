@@ -1,54 +1,38 @@
-from pathlib import Path
+"""Assemble the single-file GitHub Pages and offline app from src/."""
 import json
+from pathlib import Path
 
-root = Path(__file__).resolve().parent
-source = root / 'src'
-scripts = ['testflow-engine.js', 'testflow-diagnostics.js', 'testflow-optimizer.js', 'testflow-auto-advice.js', 'testflow-xlsx-template.js', 'testflow-export.js', 'testflow-ui.js']
-
-
-def script_text(file):
-    text = (source / file).read_text(encoding='utf-8')
-    if file == 'testflow-ui.js':
-        anchor = '  renderStations();renderBreaks();syncControls();recalculate();setSidebar(sidebarOpen);'
-        if text.count(anchor) != 1:
-            raise RuntimeError('Unable to locate unique TestFlow UI initialization anchor')
-        extension = '\n'.join((source / name).read_text(encoding='utf-8').rstrip() for name in ['testflow-capacity-ui.js', 'testflow-optimizer-ui.js', 'testflow-auto-advice-ui.js'])
-        text = text.replace(anchor, extension + '\n' + anchor, 1)
-        patch = (source / 'testflow-persistence.js').read_text(encoding='utf-8').rstrip()
-        marker = '\n})();'
-        pos = text.rfind(marker)
-        if pos < 0:
-            raise RuntimeError('Unable to locate TestFlow UI closure for persistence injection')
-        text = text[:pos] + '\n' + patch + text[pos:]
-    return text
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / 'src'
 
 
-html = (source / 'head.html').read_text(encoding='utf-8')
-html += '\n<meta name="testflow-release" content="review-improvements-20261003">\n'
-css = '\n'.join((source / name).read_text(encoding='utf-8') for name in ['testflow.css', 'testflow-capacity.css', 'testflow-optimizer.css', 'testflow-auto-advice.css'])
-html += '<style>\n' + css + '\n</style>\n</head>\n<body>\n'
-html += (source / 'testflow-body.html').read_text(encoding='utf-8')
-# Inline worker source keeps all computation available in the single offline HTML.
-worker = '\n'.join((source / name).read_text(encoding='utf-8') for name in ['testflow-engine.js', 'testflow-optimizer.js'])
-worker += '''
-onmessage = async event => {
-  try {
-    const p = event.data;
-    let result;
-    if (p.action === 'manual') result = TestFlowOptimizer.manual(p.raw, p.targets, p.options, p.base);
-    else if (p.action === 'stress') result = TestFlowOptimizer.stress(p.raw, p.row, p.percent, p.options, p.arrivalPolicy);
-    else if (!p.action || p.action === 'search') result = await TestFlowOptimizer.searchAsync(p.raw, p.options, {
-      progress: (done, total) => postMessage({type: 'progress', done, total})
-    });
-    else throw new Error('Unsupported comparison action');
-    postMessage({type: 'result', result});
-  } catch (error) {
-    postMessage({type: 'error', message: error.message});
-  }
-};
-'''
-html += '\n<script type="application/json" id="testflow-optimizer-worker">' + json.dumps(worker, ensure_ascii=False).replace('<', '\\u003c') + '</script>\n'
-html += ''.join('\n<script>\n' + script_text(file) + '\n</script>\n' for file in scripts)
-html += '\n</body>\n</html>\n'
-(root / 'index.html').write_text(html, encoding='utf-8', newline='\n')
-print('Built index.html:', len(html.encode()), 'bytes')
+def source(name):
+    return (SRC / name).read_text(encoding='utf-8')
+
+
+def build():
+    modules = ['engine', 'diagnostics', 'optimizer', 'auto-advice', 'xlsx-template', 'export']
+    app = {name: source(f'testflow-{name}.js') for name in modules}
+    worker = '\n'.join([app['engine'], app['optimizer'], source('worker.js')])
+    markup = source('tf-body.html')
+    for marker in ('<!--STYLES-->', '<body>', '<!--SCRIPTS-->'):
+        if markup.count(marker) != 1:
+            raise ValueError(f'Expected one {marker} in tf-body.html')
+    css = '\n'.join(source(f'tf-{name}.css') for name in ('main', 'tables', 'opt'))
+    markup = markup.replace('<!--STYLES-->', f'<style data-testflow>\n{css}\n</style>')
+    body = markup.split('<body>', 1)[1].split('<!--SCRIPTS-->', 1)[0]
+    worker_data = json.dumps(worker, ensure_ascii=False).replace('<', '\\u003c')
+    # The offline exporter reuses the blank body and the same worker source.
+    scripts = (f'<template id="blank-body">{body}</template>\n'
+               f'<script type="application/json" id="testflow-optimizer-worker">{worker_data}</script>')
+    parts = ['legacy', 'main', 'chart', 'edit', 'files', 'init', 'end']
+    ui = '\n'.join(source(f'tf-{name}.js') for name in parts)
+    for script in [*app.values(), source('tf-tables.js'), source('tf-opt.js'), ui]:
+        scripts += f'\n<script data-app>\n{script}\n</script>\n'
+    return markup.replace('<!--SCRIPTS-->', scripts)
+
+
+if __name__ == '__main__':
+    html = build().encode('utf-8')
+    (ROOT / 'index.html').write_bytes(html)
+    print('Built index.html:', len(html), 'bytes')
