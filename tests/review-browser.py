@@ -194,6 +194,7 @@ def main():
             except Exception as error:
                 failures.append(dict(name=name, error=str(error), traceback=traceback.format_exc()))
                 print('FAIL: ' + name + ': ' + str(error), flush=True)
+                traceback.print_exc()
 
         def empty_workbench():
             page = attach()
@@ -438,7 +439,8 @@ def main():
             assert len(library) == 1 and (library[0]['title'], library[0]['n']) == (original[0], original[2])
             for source, selected, other in [('0', original, current), ('current', current, original)]:
                 title, site, count = selected
-                ids = list(range(1, count + 1))
+                # Both detail exports include the two-digit station number.
+                expected_rows = [(i, '01 ' + site) for i in range(1, count + 1)]
                 for kind in ['json', 'xlsx', 'csv', 'offline']:
                     page.locator('[data-ui="library"]').click()
                     modal.locator(f'[data-ui="export"][data-val="{source}"]').click()
@@ -456,14 +458,14 @@ def main():
                         book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
                         try:
                             rows = list(book['人员排程'].iter_rows(min_row=6, values_only=True))
-                            assert [(r[0], r[4]) for r in rows] == [(i, site) for i in ids]
+                            assert [(r[0], r[4]) for r in rows] == expected_rows, (source, kind, 'station records')
                             assert sum(r[2] for r in book['到场安排'].iter_rows(min_row=6, values_only=True)) == count
                         finally:
                             book.close()
                     elif kind == 'csv':
                         records = list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
                         tests = [r for r in records if r['记录类型'] == '测试']
-                        assert sorted((int(r['人员']), r['站点或休息名称']) for r in tests) == [(i, site) for i in ids]
+                        assert sorted((int(r['人员']), r['站点或休息名称']) for r in tests) == expected_rows, (source, kind, 'station records')
                         assert sum(int(r['到场人数']) for r in records if r['记录类型'] == '到场安排') == count
                     else:
                         text = raw.decode('utf-8-sig')
