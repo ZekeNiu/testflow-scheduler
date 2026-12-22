@@ -130,7 +130,8 @@ def check_workbook(result):
     for index in (2, 3):
         for row in range(6, 6+len(result["records"])):
             near(recalculate(xml_cells[index], f"J{row}") * 86400,
-                 {"fractional": 30.125, "rotation": 10, "batch-tail": 10}.get(result["name"], 3600),
+                 {"fractional": 30.125, "rotation": 10, "batch-tail": 10,
+                  "shared-device": 10}.get(result["name"], 3600),
                  "complete test duration")
             near(recalculate(xml_cells[index], f"J{row}"),
                  number(xml_cells[index], f"J{row}"), "duration formula cache")
@@ -162,6 +163,29 @@ def check_workbook(result):
         assert arrivals.cell(row, 3).value == len(arrival["people"])
         assert arrivals.cell(row, 4).value == (arrival["group"] or "—")
     assert arrivals.max_row == 5+len(result["arrivals"])
+    if result["name"] == "shared-device":
+        # Four athletes, one common opening batch, then two stations using
+        # the same device. The last two seconds of reset are still occupied.
+        assert find_label(overview, "人员与资源占用") > heading
+        device_row = find_label(overview, "资源 · 测力台")
+        assert overview.cell(device_row, 2).value == 8
+        near(number(xml_cells[1], f"G{device_row}") * 86400, 8 * 12, "shared resource occupancy")
+        workers = [find_label(overview, f"工作人员 {i:03}") for i in (1, 2)]
+        assert sum(overview.cell(row, 2).value for row in workers) == 9
+        for title in ("人员排程", "站点排程"):
+            sheet = cached[title]
+            headings = [cell.value for cell in sheet[5]]
+            tasks = [dict(zip(headings, row)) for row in sheet.iter_rows(min_row=6, values_only=True)]
+            assert len(tasks) == 12
+            device_tasks = [task for task in tasks if task["共用资源"] == "测力台"]
+            assert len(device_tasks) == 8 and all(task["阶段"] == "轮换" for task in device_tasks)
+            assert all("独立轮转" in task["组织方式"] for task in device_tasks)
+            assert all(task["工作人员编号"] in ("001 号", "002 号") for task in tasks)
+            device_tasks.sort(key=lambda task: task["计划开测时间"])
+            for i, task in enumerate(device_tasks):
+                assert task["复位完成时间"] - task["计划开测时间"] == 12
+                if i:
+                    assert task["计划开测时间"] >= device_tasks[i-1]["复位完成时间"]
     if result["name"] == "batch-tail":
         assert any(cell.value == "满批优先，尾批可不足" for row in overview for cell in row)
         assert [record["unit"] for record in result["records"]] == [1, 1, 2]
@@ -195,6 +219,12 @@ def run(output):
                           fixture("rotation", n=6, mode="分组轮转", groups=3, arrivalMode="all",
                                   stations=[dict(station(name), cap=2, duration=10, reset=0)
                                             for name in ("A", "B", "C")]),
+                          fixture("shared-device", n=4, start="", staffCount=2, arrivalMode="all",
+                                  phases=[dict(name="准备", count=1, mode="个人流水线"),
+                                          dict(name="轮换", count=2, mode="分组轮转", groups=2, rotation="independent")],
+                                  stations=[dict(station("集合"), kind="batch", cap=4, duration=10, reset=0)] +
+                                           [dict(station(name), duration=10, reset=2, equipment="测力台")
+                                            for name in ("纵跳", "等长力量")]),
                           fixture("batch-tail", n=3, stations=[dict(station(), kind="batch",
                                   cap=2, duration=10, reset=2)])],
     }
@@ -209,7 +239,7 @@ def run(output):
                 assert result["offsets"][0] != result["offsets"][1], "DST fixture did not cross the clock change"
             check_workbook(result)
             total += 1
-    print(f"XLSX regression checks passed: {total} workbooks, DST/Shanghai/1900/elapsed/fractional/waves, independent formula recomputation.")
+    print(f"XLSX regression checks passed: {total} workbooks, DST/Shanghai/1900/elapsed/fractional/waves/staff/shared device, independent formula recomputation.")
 
 
 if __name__ == "__main__":

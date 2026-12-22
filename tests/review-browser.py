@@ -10,6 +10,7 @@ import zipfile
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from browser_fixtures import seed_existing_plan
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -184,6 +185,109 @@ def main():
                 failures.append(dict(name=name, error=str(error), traceback=traceback.format_exc()))
                 print('FAIL: ' + name + ': ' + str(error), flush=True)
 
+        def empty_workbench():
+            page = attach()
+            expect(page.locator('[data-ui="blank"]:visible')).to_have_count(1)
+            page.locator('[data-ui="library"]:visible').click()
+            expect(page.locator('#mainModal')).to_be_visible()
+            expect(page.locator('[data-ui="example"], [data-ui="demoStages"]')).to_have_count(0)
+            expect(page.locator('#mainModal [data-ui="load"]')).to_have_count(0)
+            page.locator('#mainModal .mhead [data-ui="close"]').click()
+            page.locator('[data-ui="blank"]:visible').click()
+            expect(page.locator('#editorForm input[name="planTitle"]')).to_be_visible()
+            page.locator('#editorForm input[name="planTitle"]').fill('冬训测试')
+            page.locator('#editorForm input[name="n"]').fill('8')
+            create = page.locator('[data-ui="applyEdit"]')
+            if create.is_enabled():
+                create.click()
+            expect(page.locator('#mainModal:modal')).to_be_visible()
+            page.locator('[data-draft="tab"][data-pos="sites"]').click()
+            expect(page.locator('#editorForm input[name^="stations."]')).to_have_count(0)
+            expect(page.locator('#editorForm [data-draft="new"]:visible').first).to_be_visible()
+
+        def create_save_and_share():
+            page = attach()
+            modal = page.locator('#mainModal')
+            def click(cmd, val=None):
+                modal.locator(f'[data-draft="{cmd}"]'+('' if val is None else f'[data-pos="{val}"]')).click(timeout=4500)
+
+            def saved_copies():
+                return page.evaluate("JSON.parse(localStorage.getItem('testflow-library-v1'))")
+            page.locator('[data-ui="blank"]').click()
+            modal.locator('[name="planTitle"]').fill('现场联测')
+            modal.locator('[name="n"]').fill('3')
+            click('tab','sites')
+            click('bulkSwitch')
+            modal.locator('#bulkNames').fill('身高体重\t30\t1\n纵跳\t60\t1\n等长力量\t60\t1')
+            click('applyBulk')
+            expect(modal.locator('#estimate')).to_contain_text('4 分 30 秒')
+            click('expand',1)
+            expect(modal.locator('[name="stations.1.name"]')).to_have_value('纵跳')
+            expect(modal.locator('[name="stations.0.name"]')).to_have_count(0)
+            click('backList')
+            click('tab','resources')
+            modal.locator('[data-device="add"]').click()
+            modal.locator('#deviceName').fill('测力台')
+            for i in [1,2]:
+                modal.locator(f'[data-device-site="{i}"]').check()
+            expect(modal.locator('#estimate')).to_contain_text('6 分 30 秒')
+            modal.locator('[data-device="done"]').click()
+            click('tab','global')
+            click('scope','staged')
+            click('newPhase')
+            modal.locator('[name="newPhaseName"]').fill('运动表现')
+            modal.locator('[name="newPhaseMode"]').select_option('分组轮转')
+            click('cutHere')
+            click('rotation','phases.1.independent')
+            click('backList')
+            expect(modal.locator('#estimate')).to_contain_text('7 分 30 秒')
+            modal.locator('[data-ui="applyEdit"]').click()
+            expect(modal).to_be_hidden()
+            assert saved(page)['version'] == 5 and saved(page)['phases'][1]['rotation'] == 'independent'
+            assert len(saved_copies()) == 1 and saved_copies()[0]['n'] == 3
+            page.reload()
+            open_settings(page)
+            modal.locator('[name="n"]').fill('4')
+            modal.locator('[data-ui="applyEdit"]').click()
+            page.locator('[data-ui="archive"]').click()
+            modal.locator('[data-ui="saveAs"]').click()
+            assert [p['n'] for p in saved_copies()] == [4,3]
+            assert [p['title'] for p in saved_copies()] == ['现场联测 副本','现场联测']
+            page.locator('[data-ui="library"]').click()
+            modal.locator('[data-ui="load"][data-val="1"]').click()
+            modal.locator('[data-ui="confirmLoad"]').click()
+            assert saved(page)['n'] == 3 and len(saved_copies()) == 2
+            assert saved(page)['stations'][1]['equipment'] == '测力台'
+            open_settings(page)
+            modal.locator('[name="n"]').fill('6')
+            modal.locator('[data-ui="applyEdit"]').click()
+            page.locator('[data-ui="archive"]').click()
+            modal.locator('[data-ui="saveArchive"]').click()
+            assert [p['n'] for p in saved_copies()] == [6,4]
+
+        def drag_selection():
+            page = attach(plan(stations=[station('站点甲'), station('站点乙')]))
+            ids = [s['id'] for s in saved(page)['stations']]
+            assert all(ids) and len(set(ids)) == 2
+            page.reload()
+            assert [s['id'] for s in saved(page)['stations']] == ids
+            open_settings(page)
+            title = page.locator('#editorForm input[name="planTitle"]')
+            bounds = title.bounding_box()
+            modal = page.locator('#mainModal:modal')
+            outside = modal.bounding_box()['x'] / 2
+            y = bounds['y'] + bounds['height'] / 2
+            page.mouse.move(bounds['x'] + bounds['width'] - 12, y)
+            page.mouse.down()
+            page.mouse.move(outside, y, steps=15)
+            page.mouse.up()
+            expect(modal).to_be_visible()
+            title.fill('拖选后继续编辑')
+            page.mouse.click(outside, y)
+            expect(modal).to_be_visible()
+            expect(title).to_have_value('拖选后继续编辑')
+            assert [s['id'] for s in saved(page)['stations']] == ids
+
         def hidden_lead_cache():
             page = attach(plan(n=20, arrivalLead=300, stations=[station('A', duration=120), station('B', duration=120)]))
             optimizer(page)
@@ -195,10 +299,10 @@ def main():
             expect(comparison(page, '人均在场时间')).to_have_text('9 分')
             expect(comparison(page, '峰值在场')).to_have_text('5 人')
             open_settings(page)
-            page.locator('[data-ui="configTab"][data-val="arrival"]').click()
-            page.locator('select[name="arrivalMode"]').select_option('auto')
+            page.locator('[data-draft="tab"][data-pos="arrival"]').click()
+            page.locator('[data-draft="arrival"][data-pos="auto"]').click()
             page.locator('input[name="arrivalLeadmin"]').fill('10')
-            page.locator('select[name="arrivalMode"]').select_option('all')
+            page.locator('[data-draft="arrival"][data-pos="all"]').click()
             apply_settings(page)
             optimizer(page)
             ready(page)
@@ -220,7 +324,7 @@ def main():
             page.locator('#optimizer-resource').select_option('shared')
             open_settings(page)
             page.locator('[name="n"]').fill('21')
-            page.locator('[data-ui="pickMode"][data-val="全员逐站完成"]').click()
+            page.locator('[data-draft="mode"][data-pos="全员逐站完成"]').click()
             apply_settings(page)
             assert saved(page)['n'] == 21 and saved(page)['mode'] == '全员逐站完成'
             optimizer(page)
@@ -488,6 +592,7 @@ def main():
         def offline_file():
             context = browser.new_context(viewport=dict(width=1440, height=1000), accept_downloads=True)
             contexts.append(context)
+            seed_existing_plan(context)
             page = context.new_page()
             external = []
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -514,6 +619,9 @@ def main():
             evidence['offline'] = dict(scheme='file', automaticAnalysisReady=True, jsonContext=True, xlsxSheets=4, csvRows=len(csv.splitlines()), externalRequests=external)
             capture(page, 'offline-file.png')
 
+        run('Empty home creates a fresh draft without presets and requires a station', empty_workbench)
+        run('Create, preview and save a staged plan with one device, then copy, reopen and update', create_save_and_share)
+        run('Migrated station IDs survive reload and dragging out of a dialog keeps edits open', drag_selection)
         run('Hidden lead changes invalidate cached candidates and confirmation uses 840 seconds / 7 people', hidden_lead_cache)
         run('Shared resources remain blocked after participant/mode edits and reload', shared_sticky)
         run('Automatic group count supports manual joint capacity trials, confirmation and undo', automatic_groups_manual)

@@ -36,13 +36,35 @@
     const r=checked.result,header=['记录类型','人员','小组','测试次序','站点或休息名称','工位或测试批次','最早可开测_累计秒','计划开始_累计秒','结束_累计秒','本站等待_秒','整体休息重叠_秒','计划开始_时间','结束_时间','到场波次','人员编号范围','到场人数','建议到场_累计秒','首站就位_累计秒','建议到场_时间','首站就位_时间','接待组编号'];
     const rows=r.records.map(e=>['测试',e.person,e.group||'',e.visit,safe(e.name),e.unit,round(offset()+e.ready),round(offset()+e.begin),round(offset()+e.end),round(e.wait),round(e.breakWait),clock(offset()+e.begin,true),clock(offset()+e.end,true),...Array(8).fill('')]);
     r.effectiveBreaks.forEach(b=>rows.push(['整体休息','','','',safe(b.name),'','',round(b.start),round(b.end),'','',clock(b.start,true),clock(b.end,true),...Array(8).fill('')]));
-    r.arrivalPlan.forEach(b=>rows.push(['到场安排','',b.group||'','',safe(checked.config.stations[b.station-1].name),'','',round(b.firstBegin),'','','',clock(b.firstBegin,true),'',b.wave,b.people[0]===b.people.at(-1)?String(b.people[0]):b.people[0]+'–'+b.people.at(-1),b.count,round(b.report),round(b.ready),clock(b.report,true),clock(b.ready,true),b.batch]));
+    r.arrivalPlan.forEach(b=>rows.push(['到场安排','',b.group||'','',safe(checked.config.stations[b.station-1].name),'','',round(b.firstBegin),'','','',clock(b.firstBegin,true),'',b.wave,TestFlowExport.peopleRange(b.people),b.count,round(b.report),round(b.ready),clock(b.report,true),clock(b.ready,true),b.batch]));
+    const extra=TestFlowExport.extraColumns(checked.config);
+    if(extra.length){
+      header.push(...extra);
+      rows.forEach((row,i)=>{
+        const more=i<r.records.length?TestFlowExport.extraValues(checked.config,r.records[i],extra):Array(extra.length).fill('');
+        row.push(...more.map(v=>typeof v==='string'?safe(v):v))
+      })
+    }
     download('\uFEFF'+[header,...rows].map(row=>row.map(cell).join(',')).join('\r\n'),'测试排程.csv','text/csv;charset=utf-8');toast(`已导出 ${r.records.length.toLocaleString('zh-CN')} 条测试排程、${r.arrivalWaveCount} 个到场波次、${r.arrivalPlan.length} 个接待组${r.effectiveBreaks.length?'及 '+r.effectiveBreaks.length+' 段整体休息':''}`);
   }
   function normalizePlan(raw){
-    if(!raw||![2,3,4].includes(raw.version)||raw.timeUnit!=='sec'||!Array.isArray(raw.stations)||!['sec','mixed'].includes(raw.format))throw new Error('请载入本计算器保存的方案 JSON 文件');
+    if(!raw||(![2,3,4].includes(raw.version)&&!(raw.version===5&&raw.scheduleSchema===1))||raw.timeUnit!=='sec'||!Array.isArray(raw.stations)||!['sec','mixed'].includes(raw.format))throw new Error('请载入本计算器保存的方案 JSON 文件');
     if(raw.metricCards!==undefined&&(!Array.isArray(raw.metricCards)||raw.metricCards.length!==4||raw.metricCards.some(key=>typeof key!=='string'||!Object.hasOwn(METRIC_LABELS,key))))throw new Error('方案中的卡片展示指标无效');
     const next={metricCards:raw.metricCards,version:4,arrivalMode:raw.arrivalMode??(raw.version>=4?'auto':'all'),arrivalBatchSize:raw.arrivalBatchSize??'',arrivalLead:raw.arrivalLead??300,timeUnit:'sec',format:raw.format,n:raw.n,mode:raw.mode,groups:raw.groups??'',start:raw.start??'',prep:raw.prep??0,close:raw.close??0,buffer:raw.buffer??0,breaks:(Array.isArray(raw.breaks)?raw.breaks:[]).map(b=>({name:String(b?.name??'整体休息').slice(0,60),enabled:b?.enabled!==false,afterStage:b?.afterStage,duration:b?.duration??5400})),stations:raw.stations.map(s=>({name:s?.name??'',enabled:s?.enabled!==false,kind:s?.kind,cap:s?.cap,duration:s?.duration,reset:s?.reset??0,gap:s?.gap??0,policy:s?.policy??'full'}))};
+    if(raw.version===5){next.version=5;next.scheduleSchema=1}
+    if(raw.rotation!=null)next.rotation=String(raw.rotation);
+    if(raw.staffCount!=null)next.staffCount=raw.staffCount;
+    if(raw.phases!=null){
+      if(!Array.isArray(raw.phases))throw new Error('阶段设置不完整');
+      next.phases=raw.phases.map((p,j)=>({name:String(p.name||'阶段 '+(j+1)),count:Number(p.count),mode:p.mode,groups:p.groups??'',rotation:p.rotation||'sync'}));
+      if(next.phases.length){const p=next.phases[0];next.mode=p.mode;next.groups=p.groups;next.rotation=p.rotation}
+    }
+    for(const [i,s] of next.stations.entries()){
+      const original=raw.stations[i];
+      if(typeof original?.id==='string')s.id=original.id;
+      if(original?.staff!=null)s.staff=original.staff;
+      if(original?.equipment!=null)s.equipment=String(original.equipment).trim();
+    }
     if(next.stations.some(s=>typeof s.name!=='string'||s.name.length>100))throw new Error('站点名称需为不超过 100 字的文本');
     if(typeof next.start!=='string')throw new Error('开场时间需为有效日期文本');
     const validation=TestFlow.validate(next);if(validation.errors.length)throw new Error(validation.errors.map(e=>e.message).join('；'));

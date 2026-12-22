@@ -1,10 +1,10 @@
 {
   "name": "testflow-scheduler",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "多站点测试排程、等待统计与分批到场规划",
   "scripts": {
-    "test": "node tests/arrivals.cjs && node tests/waiting.cjs && node tests/snapshot.cjs && node tests/capacity-diagnostics.cjs && node tests/optimizer.cjs && node tests/unified-optimizer.cjs && node tests/auto-advice.cjs && node tests/review-regressions.cjs && node tests/studio.cjs",
+    "test": "node tests/arrivals.cjs && node tests/waiting.cjs && node tests/snapshot.cjs && node tests/capacity-diagnostics.cjs && node tests/optimizer.cjs && node tests/unified-optimizer.cjs && node tests/auto-advice.cjs && node tests/review-regressions.cjs && node tests/studio.cjs && node tests/phases.cjs && node tests/opt3.cjs && node tests/reports3.cjs && node tests/staged-example.cjs && node tests/legacy-draft.cjs && node tests/resources.cjs",
     "build": "python3 build.py"
   }
 }

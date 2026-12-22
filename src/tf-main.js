@@ -18,9 +18,10 @@ const action=(k,v='',attr='')=>`data-ui="${k}" data-val="${esc(v)}" ${attr}`;
 const btn=(k,txt,v='',cls='btn',attr='')=>`<button type="button" class="${cls}" ${action(k,v,attr)}>${txt}</button>`;
 const ib=(k,ic,txt,v='',cls='iconbtn',size=19)=>btn(k,icon(ic,size),v,cls,`aria-label="${esc(txt)}" title="${esc(txt)}"`);
 const pad=n=>String(n).padStart(2,'0'),localStart=()=>'';
-const read=(k,d=null)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const volatileStore=new Map();
+const read=(k,d=null)=>{if(volatileStore.has(k))return structuredClone(volatileStore.get(k));try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 let warned=false;
-function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{if(!warned){warned=true;toast('浏览器无法自动保存，请导出方案备份')}return false}}
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));volatileStore.delete(k);return true}catch(err){if(err.name!=='QuotaExceededError'){volatileStore.set(k,structuredClone(v));if(!warned){warned=true;toast("浏览器存储不可用，关闭页面前请导出备份")}return true}if(!warned){warned=true;toast('浏览器无法自动保存，请导出方案备份')}return false}}
 let toastTime;
 function toast(msg){let t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTime);toastTime=setTimeout(()=>t.classList.remove('show'),2800)}
 const themes={paper:'瓷白',blue:'雾蓝',clay:'暖砂',iris:'浅藤',ink:'石墨',ocean:'深海'};
@@ -31,15 +32,17 @@ function focusChart(open){
 }
 const fileScope=$('#bundled-plan')?.dataset.scope||'';
 const studioKey='testflow-studio-v1'+fileScope,libKey='testflow-library-v1'+fileScope,themeKey='testflow-appearance-v2'+fileScope;
-let title='体能测试排程',state=initialPlan(),metricCards=[...DEFAULT_METRICS],checked,capacity,current='home',zoom=1,people=false,compact=false,personStart=1,personSize=10,theme='paper',editing=null,dirtyDraft=null,hiddenModal=false;
+let hasPlan=false,activeId=null;
+const emptyPlan=()=>({...initialPlan(),n:'',arrivalMode:'all',prep:0,buffer:0,close:0,arrivalLead:0,stations:[]});
+let title='',state=emptyPlan(),metricCards=[...DEFAULT_METRICS],checked,capacity,current='home',zoom=1,people=false,compact=false,personStart=1,personSize=10,theme='paper',editing=null,dirtyDraft=null,hiddenModal=false;
 const navs={home:'排程总览',details:'排程明细',arrivals:'到场安排',opt:'方案优化'};
 const root=$('#mainModal'),pop=$('#popup');
 function modal(h,html,wide=false,kind=''){
  if(!hint.hidden)leaveChart();if(pop.matches(':popover-open'))pop.hidePopover();editing=null;
- root.className=(wide?'wide ':'')+kind;root.innerHTML=`<div class="mhead"><h2 id="mtitle">${esc(h)}</h2>${ib('close','x','关闭')}</div><div class="mbody">${html}</div>`;
+ dialogDirty=false;outerTap=null;root.className=(wide?'wide ':'')+kind;root.innerHTML=`<div class="mhead"><h2 id="mtitle">${esc(h)}</h2>${ib('close','x','关闭')}</div><div class="mbody">${html}</div>`;
  if(!root.open)root.showModal();root.scrollTop=0;
 }
-function hide(){if(root.open)root.close();editing=null}
+function hide(){if(root.open)root.close();editing=null;if(!hasPlan)welcome()}
 function menu(anchor,html,css=''){
  if(!pop.showPopover){toast('请使用新版浏览器');return}
  if(pop.matches(':popover-open')){pop.hidePopover();if(pop._target===anchor)return}
@@ -74,10 +77,15 @@ function top(){
  for(const el of nav.children)if(el.dataset.val===current)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
  nav.style.setProperty('--selected',Object.keys(navs).indexOf(current));
  const tools=$('#topActions');
- if(!tools.children.length)tools.innerHTML=btn('theme','主题','','btn ghost','aria-haspopup="true"')+btn('library','方案库','','btn ghost')+btn('export','导出','','btn primary')
+ nav.hidden=!hasPlan;
+ if(tools.dataset.active!==String(hasPlan)){
+  tools.dataset.active=String(hasPlan);
+  tools.innerHTML=btn('theme','主题','','btn ghost','aria-haspopup="true"')+btn('library','我的方案','','btn ghost')+
+   (hasPlan?btn('blank','新建方案','','btn raised')+btn('export','导出','','btn primary'):'')
+ }
 }
 function go(page){
- if(!Object.hasOwn(navs,page))return;
+ if(!Object.hasOwn(navs,page)||!hasPlan)return;
  if(!checked?.result&&page!=='home'){toast('请先修正方案参数');return}
  if(compact&&page!=='home'){compact=false;document.body.classList.remove('focusChart');focusChart(false)}
  current=page;hide();top();
@@ -91,7 +99,7 @@ function setupBar(){
  $('#planName').innerHTML=`<h1>${esc(title)}</h1>`;$('#planName').setAttribute('aria-label','修改方案名称，'+title);
  const d=state.start?new Date(state.start):null;
  const time=d&&isFinite(+d)?(d.getFullYear()===new Date().getFullYear()?'':d.getFullYear()+' 年 ')+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 '+state.start.slice(11).replace(/:00$/g,v=>state.start.length>16?'':v)+' 开始':'设置开场时间';
- const bits=[['count',state.n+' 人'],['mode',state.mode==='分组轮转'?state.mode+' · '+(state.groups||checked.config?.groups||'自动')+' 组':state.mode],['start',time]];
+ const bits=[['count',state.n+' 人'],['mode',modeLabel(state)],['start',time]];if(state.staffCount)bits.splice(2,0,['resources',state.staffCount+' 名工作人员']);
  $('#quick').innerHTML=bits.map(([k,v])=>btn('config',esc(v),k,'quickBtn')).join('<span aria-hidden="true">·</span>');
 }
 const shortLabels={actual:'总时长',reserved:'建议预留',meanWait:'人均等待',peakWaiting:'峰值等待人数',people:'测试人数',stations:'测试站点',finish:'预计结束',maxWait:'最长单站等待',arrivals:'到场波次',maxWork:'最长站点用时',coverageDuration:'场地覆盖时长',earliestArrival:'最早到场'};
@@ -114,7 +122,7 @@ function metrics(){
 function stationList(){
  const n=state.stations.length;
  const mobileOpen=$('#board').classList.contains('editingCaps');
- $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+btn('sort','排序','','btn ghost sm')+btn('config',state.breaks.length?'整体休息 · '+state.breaks.filter(x=>x.enabled!==false).length+' 段':'整体休息','break','btn ghost sm');
+ $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+btn('sort','站点与阶段','','btn ghost sm')+btn('config',state.breaks.length?'整体休息 · '+state.breaks.filter(x=>x.enabled!==false).length+' 段':'整体休息','break','btn ghost sm')+historyBtns();
  $('#station-editor').innerHTML=`<div class="rowtop stationCols"><span>测试站点</span><span>耗时</span><span>工位 / 批量</span></div>
  <div class="stations">${state.stations.map((s,i)=>{
  let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name),detail=off?'已停用':duration(+s.duration)+(s.kind==='batch'?' / 批':' / 人');
@@ -125,19 +133,24 @@ function stationList(){
  $$('.siteRow').forEach((el,i)=>{if(!$('.dec',el))return;$('.dec',el).disabled=state.stations[i].cap<=1;$('.inc',el).disabled=state.stations[i].cap>=500})
 }
 function persist(){
- const raw={state,title,metricCards,version:2};
- store(studioKey,raw);
+ if(!hasPlan)return;
+ const raw={state,title,metricCards,version:2,activeId};
+ store(studioKey,raw);refreshSave();
 
 }
 function usePlan(next,label){
  const {metricCards:cards,optimizerContext:ctx,...params}=next;
  if(cards)metricCards=[...cards];if(label)title=label;
- state=structuredClone(params);zoom=1;personStart=1;recalculate();if(ctx)TFOpt.restore(ctx)
+ state=ensureIds(schema(structuredClone(params)));zoom=1;personStart=1;recalculate();if(ctx)TFOpt.restore(ctx)
 }
 function recalculate(){
+ if(!hasPlan){
+  hasPlan=true;$('#welcome').hidden=true;$('#welcome').replaceChildren();
+  $('#home-page').hidden=false;top()
+ }
  checked=TestFlow.calculate(state);
  let valid=!!checked.result;
- capacity=valid?TestFlow.capacityReference(state,checked):null;
+ capacity=null;
  $('#invalid').hidden=valid;$('#invalid').textContent=checked.errors.map(e=>e.message).join('。');
  setupBar();metrics();stationList();
  if(!valid&&current!=='home'){current='home';$('#home-page').hidden=false;for(let k of ['opt','arrivals','details'])$('#'+k+'-page').hidden=true;top()}
@@ -146,4 +159,4 @@ function recalculate(){
  TFOpt.sync(state,checked);
  persist();
 }
-window.TF={replace:usePlan,go,person,station,editArrival:()=>config('arrival'),modal,esc,duration,toast,clock,icon,color};
+window.TF={refreshSave,pendingWarning,replace:(...args)=>{past.length=future.length=0;usePlan(...args)},saveCandidate,go,person,station,editArrival:()=>config('arrival'),modal,esc,duration,toast,clock,icon,color};

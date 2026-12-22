@@ -32,7 +32,28 @@ function chart(){
  const bar=(b,e,k,data,label)=>`<button class="interval" type="button" ${data} data-begin="${b}" data-end="${e}" style="${interval(b,e)}--sc:${color(k)}" aria-label="${esc(label)} ${clock(b)} 至 ${clock(e)}"></button>`;
  let cols=[],values=[],bars=[];
  const p=r.testStart;
+ const phased=c.phases?.length>1, groupHeads=new Map();
+ for(const prev of $$('.tf-phase-band',editBox))prev.remove();
+ if(phased&&!people){
+  let start=0;
+  for(const [index,phase] of c.phases.entries()){
+   const stats=r.stationStats.slice(phase.start-1,phase.end);
+   const b=p+Math.min(...stats.map(v=>v.first)),end=p+Math.max(...stats.map(v=>v.last));
+   const name=esc(TestFlowExport.phaseTitle(c,index+1)),mode=esc(TestFlowExport.phaseMode(phase)),times=clock(b)+' – '+clock(end);
+   const tag=`<div class="tf-phase-band tf-phase-label" title="${name} · ${mode} · ${times}"><strong>${name}</strong><span>${mode}</span></div>`;
+   const row=$('.siteRow[data-site="'+start+'"]',editBox);
+   if(row)row.insertAdjacentHTML('beforebegin',tag);
+   groupHeads.set(start,{tag,mode,times});
+   start+=phase.count;
+  }
+ }
  for(let idx of slots){
+  if(!people&&groupHeads.has(idx)){
+   const {tag,mode,times}=groupHeads.get(idx);
+   if(showLabel)cols.push(tag);
+   bars.push(`<div class="tf-phase-band tf-phase-track">${showLabel?mode:times}</div>`);
+   values.push('<div class="tf-phase-band"></div>')
+  }
   let label='',data='',value='',inside='',show=false;
   if(people){
    const rec=r.records.filter(e=>e.person===idx);label=personID(idx)+' 号';data=action('person',idx);show=true;
@@ -60,7 +81,7 @@ function chart(){
   bars.push(`<div class="trackrow" ${people?'':`data-row="${idx}" data-sid="${c.stations.findIndex(s=>s.inputIndex===idx)+1}"`}>${inside}</div>`)
  }
  const choices=['站点','人员'].map((t,i)=>btn('axis',t,i,'axisBtn',`aria-pressed="${Boolean(i)===people}"`)).join('');
- const legend=people?c.stations.map(s=>`<span><i style="background:${color(s.inputIndex)}"></i>${esc(s.name)}</span>`).join('')+'<span><i class="waitslice"></i>等待</span>':'';
+ const legend=people?c.stations.map((s,i)=>(phased&&s.phase!==c.stations[i-1]?.phase?`<strong class="tf-phase-key">${esc(TestFlowExport.phaseTitle(c,s.phase))}</strong>`:'')+`<span><i style="background:${color(s.inputIndex)}"></i>${esc(s.name)}</span>`).join('')+'<span><i class="waitslice"></i>等待</span>':'';
  area.innerHTML=`<div class="cardhead graphhead"><h2>排程时间轴</h2><div class="axisSwitch ${people?'second':''}">${choices}</div><div class="grow"></div>
  <div class="zoomctrl">${btn('zoom',(zoom===1?'适配宽度':zoom+' 倍')+icon('chevron',14),0,'zoomlabel','aria-label="时间轴缩放"')}</div>${btn('expand',compact?'退出专注':'专注',0,'btn ghost sm')}</div>
  ${people?`<div class="pnav"><label>起始编号<input type="number" min="1" max="${c.n}" id="startPerson" value="${personStart}"></label><select id="pSize" aria-label="每页人数">${[5,10,20,50,100].map(k=>`<option ${k===personSize?'selected':''} value="${k}">${k} 人 / 页</option>`).join('')}</select><div class="grow"></div><span>${personStart}–${end} / ${c.n}</span>${ib('prevP','left','上一组人员')}${ib('nextP','right','下一组人员')}</div>`:''}
@@ -95,15 +116,37 @@ function chart(){
 }
 const fmtPeople=list=>list.length?list.map(n=>personID(n)+' 号').join('、'):'无';
 const kv=(key,val)=>`<div class="kv"><span>${key}</span><strong>${val}</strong></div>`;
+function tfDutyNote(s,e){
+ const jobs=e.staffIds?.length?'工作人员 '+TestFlowExport.peopleRange(e.staffIds):'';
+ return [jobs,s.equipment&&esc(s.equipment)].filter(Boolean).join(' · ');
+}
 function person(n){
  const {config:c,result:r}=checked,records=r.records.filter(e=>e.person===n).sort((a,b)=>a.visit-b.visit),batch=r.arrivalPlan.find(b=>b.people.includes(n));if(!records.length)return;
+ const phases=c.phases?.length>1;
+ const events=records.map((e,i)=>{
+   const s=c.stations[e.station-1], jobs=tfDutyNote(s,e);
+   const group=e.group?'第 '+e.group+' 组':'';
+   const heading=phases&&e.phase!==records[i-1]?.phase?`<h3 class="tf-phase-person">${esc(TestFlowExport.phaseTitle(c,e.phase))}${group?'<span>'+group+'</span>':''}</h3>`:'';
+   const step=[!phases&&group,(s.kind==='batch'?'批次':'工位')+' '+e.unit].filter(Boolean).join(' · ');
+   const rest=e.breakWait?' · 休息 '+duration(e.breakWait):'';
+   return heading+`<div class="personEvent"><div><strong>${esc(s.name)}</strong><p>${step}</p>${jobs?'<p>'+jobs+'</p>':''}</div><div><strong>${clock(offset()+e.begin)} – ${clock(offset()+e.end)}</strong><p>等待 ${duration(e.wait)}${rest}</p></div></div>`;
+ }).join('');
  modal(personID(n)+' 号 · 个人排程',`<div class="quietbox">${kv('建议到场',clock(batch.report))}${kv('首站就位',clock(batch.ready))}${kv('累计等待',duration(round(records.reduce((n,e)=>n+e.wait,0))))}</div>
- <div class="personEvents">${records.map(e=>{let s=c.stations[e.station-1];return `<div class="personEvent"><div><strong>${esc(s.name)}</strong><p>${s.kind==='batch'?'批次':'工位'} ${e.unit}</p></div><div><strong>${clock(offset()+e.begin)} – ${clock(offset()+e.end)}</strong><p>等待 ${duration(e.wait)}</p></div></div>`}).join('')}</div>`)
+ <div class="personEvents">${events}</div>`)
 }
-function snapshot(p){
+function openStationStatus(p){
  const s=TestFlow.stationSnapshot(checked,p.station,p.at);if(!s)return;
- modal(s.site.name+' · '+clock(s.time),`<div class="quietbox">${kv('站点状态',s.status)}${kv('正在测试',s.active.length+' 人') }${kv('等待测试',s.waiting.length+' 人') }${kv('下次开测',s.nextTime===null?'—':clock(s.nextTime))}</div>
- ${[['正在测试',s.active],['排队等待',s.waiting],['下一批',s.next]].filter(q=>q[1].length).map(([label,rows])=>`<h3 class="subhead">${label}</h3><div class="snaplist">${rows.map(e=>btn('person',`${personID(e.person)} 号 <span>${e.kind==='batch'||s.site.kind==='batch'?'批次':'工位'} ${e.unit}</span><span>${clock(offset()+e.begin)} – ${clock(offset()+e.end)}</span>`,e.person,'snapshotRow')).join('')}</div>`).join('')}`)
+ const c=checked.config;
+ const phase=c.phases?.length>1?kv('阶段',esc(TestFlowExport.phaseTitle(c,s.site.phase))):'';
+ const workers=[...new Set(s.active.flatMap(e=>e.staffIds||[]))].sort((a,b)=>a-b);
+ const duty=workers.length?kv('测试工作人员',TestFlowExport.peopleRange(workers)):'';
+ const resetting=s.site.z&&(c.staffCount||s.site.equipment)?checked.result.records.filter(e=>e.station===s.station&&e.end<=s.relative&&round(e.end+s.site.z)>s.relative):[];
+ const resetStaff=[...new Set(resetting.flatMap(e=>e.staffIds||[]))];
+ const resetNote=resetStaff.length?kv('复位工作人员',TestFlowExport.peopleRange(resetStaff)):'';
+ const status=resetting.length&&!s.active.length&&!s.pause?'复位中':s.status;
+ const eq=s.site.equipment?kv('共用设备',esc(s.site.equipment)):'';
+ modal(s.site.name+' · '+clock(s.time),`<div class="quietbox">${phase}${kv('站点状态',status)}${duty}${resetNote}${eq}${kv('正在测试',s.active.length+' 人') }${kv('等待测试',s.waiting.length+' 人') }${kv('下次开测',s.nextTime===null?'—':clock(s.nextTime))}</div>
+ ${[['正在测试',s.active],['排队等待',s.waiting],['下一批',s.next]].filter(q=>q[1].length).map(([label,rows])=>`<h3 class="subhead">${label}</h3><div class="snaplist">${rows.map(e=>btn('person',`${personID(e.person)} 号 <span>${e.group?'第 '+e.group+' 组 · ':''}${e.kind==='batch'||s.site.kind==='batch'?'批次':'工位'} ${e.unit}</span><span>${clock(offset()+e.begin)} – ${clock(offset()+e.end)}</span>`,e.person,'snapshotRow')).join('')}</div>`).join('')}`)
 }
 const hint=$('#hint');
 function leaveChart(){hint.hidden=true;if($('#cursor'))$('#cursor').hidden=true;$$('.siteRow.over,.trackrow.over').forEach(e=>e.classList.remove('over'))}
@@ -120,13 +163,14 @@ function sampleAt(e,open=false){
  }else if(isRecord){
    let [n,j]=isRecord.dataset.record.split('-').map(Number),rec=r.records.find(a=>a.person===n&&a.visit===j);
    name=personID(n)+' 号 · '+esc(c.stations[rec.station-1].name);
-   descr=clock(offset()+rec.begin)+' – '+clock(offset()+rec.end)+'<br>等待 '+duration(rec.wait);
+   const detail=[c.phases?.length>1&&esc(TestFlowExport.phaseTitle(c,rec.phase)),rec.group&&'第 '+rec.group+' 组',tfDutyNote(c.stations[rec.station-1],rec)].filter(Boolean);
+   descr=clock(offset()+rec.begin)+' – '+clock(offset()+rec.end)+'<br>等待 '+duration(rec.wait)+(detail.length?'<br>'+detail.join(' · '):'');
    if(open){leaveChart();person(n);return}
  }else if(row&&+row.dataset.sid>0){
    const station=+row.dataset.sid;
-   if(open){leaveChart();snapshot({station,at:point});return}
+   if(open){leaveChart();openStationStatus({station,at:point});return}
    let s=TestFlow.stationSnapshot(checked,station,point);
-   name=esc(s.site.name)+' · '+clock(Math.floor(point));
+   name=(c.phases?.length>1?esc(TestFlowExport.phaseTitle(c,s.site.phase))+' · ':'')+esc(s.site.name)+' · '+clock(Math.floor(point));
    descr=s.status+' '+(s.active.length?s.active.length+' 人':'')+'　等待 '+s.waiting.length+' 人';
    if(s.active.length)descr+='<br>'+s.active.slice(0,4).map(q=>personID(q.person)+' 号 · '+(s.site.kind==='batch'?'批次':'工位')+' '+q.unit+' · 余 '+duration(round(Math.max(0,offset()+q.end-point)))).join('<br>')+(s.active.length>4?'<br>…':'');
  }else {leaveChart();return}

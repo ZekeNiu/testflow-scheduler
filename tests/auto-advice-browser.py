@@ -1,5 +1,6 @@
 """End-to-end automatic advice checks. Only synthetic plans and isolated storage."""
 import copy,json,os
+from browser_fixtures import seed_existing_plan
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
@@ -10,6 +11,7 @@ def check(name):checks.append(name);print('PASS: '+name,flush=True)
 def attach(browser,width=1440,init=''):
     context=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce')
     context.route('**/*',lambda route:route.fulfill(status=200,content_type='text/html; charset=utf-8',body=HTML))
+    seed_existing_plan(context)
     if init:context.add_init_script(init)
     page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));workers=[];page.on('worker',lambda w:workers.append(w));page.goto('http://testflow.test/');pages.append(page)
     return page,workers
@@ -90,6 +92,9 @@ with sync_playwright() as p:
         sequential.update(n=10,mode='全员逐站完成',groups='',arrivalMode='all',arrivalLead=0,prep=0,close=0,buffer=0,breaks=[])
         sequential['stations']=[dict(initial['stations'][0],name='测试 A',cap=1,duration=60,reset=0,gap=0),dict(initial['stations'][0],name='测试 B',cap=1,duration=120,reset=0,gap=0)]
         imported(page,sequential);sequential=saved(page);ready(page)
+        ids=[s['id'] for s in sequential['stations']]
+        assert ids[0]==initial['stations'][0]['id'] and ids[1] and len(set(ids))==2
+        check('Cloned stations with duplicate identifiers are isolated during import')
         expect(page.locator('#advice')).to_contain_text('个人流水线')
         expect(page.locator('#advice')).to_contain_text('预计节省 9 分')
         baseline=baseline_check(page);expected=baseline['after']
@@ -179,7 +184,7 @@ with sync_playwright() as p:
         check('Dismissal survives automatic results, preference changes and reload; only actual plan changes reset it')
         nav(page,'opt');page.locator('[data-of-toggle="allowCapacity"]').uncheck()
         page.locator('[data-of-toggle="allowRotation"]').check();page.locator('[data-of-toggle="allowArrival"]').check()
-        large=copy.deepcopy(initial);large.update(n=500,stations=[dict(initial['stations'][0],name='S'+str(i),duration=30+i,cap=5) for i in range(20)])
+        large=copy.deepcopy(initial);large.update(n=500,stations=[dict(initial['stations'][0],id='large-'+str(i),name='S'+str(i),duration=30+i,cap=5) for i in range(20)])
         imported(page,large);nav(page,'opt');page.locator('[data-of="pause"]').click()
         expect(page.locator('#of-progress')).to_have_text('已暂停分析');count=len(workers)
         nav(page,'home');page.wait_for_timeout(900)

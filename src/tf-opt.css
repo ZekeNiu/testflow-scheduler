@@ -164,3 +164,10 @@
  .of-advice .btn.ghost{min-height:32px;margin:0;font-size:.875rem;padding:7px 10px}
  .of-advice .iconbtn{width:18px}
 }
+.of-options .of-config{margin:5px 0 0 -9px;color:var(--accent);white-space:normal;text-align:left;height:auto;line-height:1.55}
+.of-options .of-route{margin:9px 0;font-size:.93rem;color:var(--muted)}
+#of-lanes{overflow-wrap:anywhere;color:var(--notice)}
+#of-lanes:empty{display:none}
+@media(min-width:571px) and (max-width:840px){
+ .of-options :is(.of-route,.of-config){grid-column:1/-1;justify-self:start}
+}
