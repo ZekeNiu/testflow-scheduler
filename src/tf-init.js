@@ -25,7 +25,6 @@ function doAction(e){
  let b=$('.siteRow[data-site="'+i+'"] .cap');if(b&&!matchMedia('(prefers-reduced-motion: reduce)').matches)b.animate([{transform:'translateY(3px)',opacity:.1},{transform:'translateY(0)',opacity:1}],{duration:185,easing:'ease-out'});
  if(e.detail===0)$('.siteRow[data-site="'+i+'"] [data-ui="'+cmd+'"]')?.focus({preventScroll:true});break}
 
- case 'sort':sortDialog();break;
  case 'format':updateEdit('format',val);break;
  case 'applyEdit':applyEdit();break;
  case 'discard':if(editing)clearPending();hide();break;
@@ -41,22 +40,19 @@ function doAction(e){
  case 'metric':menu(el,Object.entries(METRIC_LABELS).map(([k,v])=>choice('setMetric',i+'-'+k,'',v,k===metricCards[i])).join(''),'metricPicker');break;
  case 'setMetric':{
  let [slot,metric]=val.split('-'),j=metricCards.indexOf(metric);if(j!==-1)metricCards[j]=metricCards[slot];metricCards[slot]=metric;metrics();persist();break}
- case 'library':showLibrary();break;
+ case 'backLibrary':case 'library':showLibrary();break;
  case 'restoreDraft':restorePending();break;
- case 'archive':archiveDialog();break;
+ case 'archive':case 'saveCurrent':archiveDialog();break;
  case 'saveArchive':saveArchive();break;
- case 'saveAs':saveArchive(true);break;
+ case 'saveAs':case 'saveOriginal':setSaveMode(cmd==='saveAs');break;
  case 'import':$('#file').click();break;
- case 'load':confirmLoad(library()[i],'打开方案',true);break;
+ case 'load':confirmLoad(root.open?shownPlans[i]:library()[i],'打开方案',true);break;
  case 'removeArchive':removeDialog(i);break;
  case 'confirmDelete':dropSaved(i);break;
  case 'blank':config('new');break;
  case 'confirmLoad':takeFile();break;
- case 'export':showExport();break;
- case 'xlsx':xlsx(el);break;
- case 'csv':exportCsv();hide();break;
- case 'json':download(JSON.stringify(pack(),null,2),safeTitle()+'.json','application/json');hide();toast('已生成 JSON 备份');break;
- case 'offline':offline();break;
+ case 'export':showExport(val==='current'?pack():shownPlans[i],val==='current');break;
+ case 'xlsx':case 'csv':case 'json':case 'offline':exportSelected(cmd,el);break;
  }
 }
 document.addEventListener('click',doAction);
@@ -66,7 +62,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(!hint.hidden)leaveChart();if(compact&&!$('dialog[open]')&&!pop.matches(':popover-open')){compact=false;chart();$('#timeline [data-ui=expand]')?.focus({preventScroll:true})}}});
 let resize;
-window.addEventListener('resize',()=>{cancelAnimationFrame(resize);resize=requestAnimationFrame(()=>{if(current==='home'&&checked?.result)chart();if(pop.matches(':popover-open'))pop.hidePopover()})});
+window.addEventListener('resize',()=>{cancelAnimationFrame(resize);resize=requestAnimationFrame(()=>{if(current==='home'&&checked?.result){fitMetrics();chart()}if(pop.matches(':popover-open'))pop.hidePopover()})});
 function boot(){
  const preset=$('#bundled-plan');
  let prev=read(studioKey),plan=(prev?.state?{...prev.state,title:prev.title,metricCards:prev.metricCards}:read('testflow-plan-v2')),contextIn=null;

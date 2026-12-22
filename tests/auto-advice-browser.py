@@ -64,7 +64,7 @@ with sync_playwright() as p:
         assert not options(page)['allowRotation'] and not options(page)['allowArrival'] and not options(page)['allowCapacity']
         check('Opening a valid plan runs both the approved search and a separate capacity probe without expanding permissions')
         expect(page.locator('#advice')).to_contain_text('30 米冲刺增设 1 个工位')
-        expect(page.locator('#advice')).to_contain_text('预计节省 2 分 15 秒')
+        expect(page.locator('#advice .of-message')).to_have_text('若 30 米冲刺增设 1 个工位，预计节省 2 分 15 秒')
         expect(page.locator('#of-output .of-summary')).to_contain_text('按现有容量，建议维持排程')
         expect(page.locator('[data-of="preview"]')).to_have_count(0)
         page.locator('#advice [data-of="inspect"]').click()
@@ -95,8 +95,7 @@ with sync_playwright() as p:
         ids=[s['id'] for s in sequential['stations']]
         assert ids[0]==initial['stations'][0]['id'] and ids[1] and len(set(ids))==2
         check('Cloned stations with duplicate identifiers are isolated during import')
-        expect(page.locator('#advice')).to_contain_text('个人流水线')
-        expect(page.locator('#advice')).to_contain_text('预计节省 9 分')
+        expect(page.locator('#advice .of-message')).to_have_text('改为个人流水线，预计节省 9 分')
         baseline=baseline_check(page);expected=baseline['after']
         assert baseline['complete'] and baseline['tested']==2 and expected['mode']=='个人流水线' and saved(page)==sequential
         open_preview(page)
@@ -161,7 +160,7 @@ with sync_playwright() as p:
         check('Automatic completion does not reset manual drafts, steal focus, overwrite manual results or apply trial parameters')
         page.locator('#optimizer-resource').select_option('shared');count=len(workers);page.wait_for_timeout(800)
         expect(page.locator('#of-progress')).to_have_text('已暂停方案优化')
-        expect(page.locator('#advice')).to_contain_text('站点间存在共享资源')
+        expect(page.locator('#advice .of-message')).to_have_text('有共享资源尚未登记，已暂停优化')
         expect(page.locator('[data-of="preview"]')).to_have_count(0)
         expect(page.locator('#of-trial')).to_be_disabled()
         assert len(workers)==count
@@ -201,11 +200,22 @@ with sync_playwright() as p:
         for width in [320,390,768,1280]:
             mobile,_=attach(browser,width);ready(mobile);no_overflow(mobile)
             imported(mobile,sequential);ready(mobile);no_overflow(mobile)
+            expect(mobile.locator('#advice .of-message')).to_have_text('改为个人流水线，预计节省 9 分')
+            change=mobile.locator('#advice .of-message>span').bounding_box()
+            gain=mobile.locator('#advice .of-message>strong').bounding_box()
+            assert gain['y']>change['y']+2 or gain['x']>change['x'], (width,change,gain)
             mobile.locator('#advice').screenshot(path=str(OUT/f'automatic-advice-{width}.png'))
             open_preview(mobile);no_overflow(mobile)
             box=mobile.locator('#of-modal').bounding_box();assert box['width']<=width
             mobile.screenshot(path=str(OUT/f'automatic-confirmation-{width}.png'));mobile.close()
         check('Advice and explicit confirmation retain responsive layouts at 320, 390, 768 and 1280 pixels')
+        sample,_=attach(browser,390)
+        longer=copy.deepcopy(sequential)
+        longer.update(n=61)
+        longer['stations'][0]['duration']=65
+        imported(sample,longer);ready(sample);no_overflow(sample)
+        expect(sample.locator('#advice .of-message')).to_have_text('改为个人流水线，预计节省 1 小时 5 分')
+        check('Automatic advice presents the action before the projected benefit and uses natural hour units')
         assert not errors,errors
         print(json.dumps({'automaticAdviceBrowserChecks':len(checks),'checks':checks,'pageErrors':errors},ensure_ascii=False),flush=True)
     except Exception:

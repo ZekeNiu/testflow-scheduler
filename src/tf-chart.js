@@ -29,7 +29,16 @@ function chart(){
  const stamp=t=>{let a=clock(t).split(' ').at(-1);return step>=60&&a.endsWith(':00')?a.slice(0,-3):a};
  const interval=(a,b)=>`left:${px(a)};width:${px(b-a)};`;
  const grid=`<div class="trackgrid">${ticks.map(t=>`<i style="left:${px(t)}"></i>`).join('')}${r.effectiveBreaks.map((b,j)=>`<button type="button" class="pausearea" data-pause="${j}" aria-label="${esc(b.name)} ${clock(b.start)} 至 ${clock(b.end)}" style="${interval(b.start,b.end)}"></button>`).join('')}</div>`;
- const bar=(b,e,k,data,label)=>`<button class="interval" type="button" ${data} data-begin="${b}" data-end="${e}" style="${interval(b,e)}--sc:${color(k)}" aria-label="${esc(label)} ${clock(b)} 至 ${clock(e)}"></button>`;
+ // Keep a button's true time range for hit testing. Only the painted interior
+ // borrows space at short gaps. The half-gap scales with the actual track,
+ // including the full zoomed width inside the scroll viewport.
+ const halfGap=(a,b)=>`${50*Math.max(0,b-a)/full}cqw`;
+ function bar(items,i,k,data,label){
+  const {begin,end}=items[i],b=p+begin,e=p+end;
+  const before=i?`--before:${halfGap(items[i-1].end,begin)};`:'';
+  const after=i+1<items.length?`--after:${halfGap(end,items[i+1].begin)};`:'';
+  return `<button class="interval" type="button" ${data} data-begin="${b}" data-end="${e}" style="${interval(b,e)}${before}${after}--sc:${color(k)}" aria-label="${esc(label)} ${clock(b)} 至 ${clock(e)}"></button>`
+ }
  let cols=[],values=[],bars=[];
  const p=r.testStart;
  const phased=c.phases?.length>1, groupHeads=new Map();
@@ -58,11 +67,11 @@ function chart(){
   if(people){
    const rec=r.records.filter(e=>e.person===idx);label=personID(idx)+' 号';data=action('person',idx);show=true;
    value=duration(round(rec.reduce((s,e)=>s+e.wait,0)));
-   for(let e of rec){
+   for(const [i,e] of rec.entries()){
     let s=c.stations[e.station-1],b=p+e.begin,u=p+e.ready;
     const waitTo=v=>{if(v>u+.00001)inside+=`<i class="waitslice" style="${interval(u,v)}"></i>`};
     for(let br of r.effectiveBreaks){if(br.end<=u||br.start>=b)continue;waitTo(Math.min(br.start,b));u=Math.max(u,br.end)}
-    waitTo(b);inside+=bar(b,p+e.end,s.inputIndex,`data-record="${idx}-${e.visit}"`,label+' '+s.name)
+    waitTo(b);inside+=bar(rec,i,s.inputIndex,`data-record="${idx}-${e.visit}"`,label+' '+s.name)
    }
   }else{
    const s=state.stations[idx],j=c.stations.findIndex(b=>b.inputIndex===idx);
@@ -73,7 +82,7 @@ function chart(){
     for(let e of r.records.filter(e=>e.station===j+1).sort((a,b)=>a.begin-b.begin)){
      let last=parts.at(-1);if(last&&e.begin<=last.end)last.end=Math.max(e.end,last.end);else parts.push({begin:e.begin,end:e.end})
     }
-    inside=parts.map(e=>bar(p+e.begin,p+e.end,idx,`data-span="${j+1}"`,s.name)).join('');
+    inside=parts.map((e,i)=>bar(parts,i,idx,`data-span="${j+1}"`,s.name)).join('');
    }
   }
   if(showLabel)cols.push(`<button class="axisname" ${data} title="${esc(label)}">${people?'':`<i style="background:${color(idx)}"></i>`}<span>${esc(label)}</span></button>`);
@@ -89,7 +98,7 @@ function chart(){
  <div class="trackClip"><div class="track" style="width:${zoom*100}%"><div class="tickRow rowtop">${ticks.map(t=>`<span style="left:${px(t)}">${stamp(t)}</span>`).join('')}</div>
  <div class="trackbody">${grid}${bars.join('')}<i id="cursor" hidden></i></div></div></div>
  <div class="axisvalues"><div class="rowtop">${people?'累计等待':'工作时长'}</div>${values.join('')}</div></div>
- ${legend||r.effectiveBreaks.length?`<div class="legend">${legend}${r.effectiveBreaks.length?'<span><i class="breakdot"></i>整体休息</span>':''}</div>`:''}`;
+ ${legend||r.effectiveBreaks.length?`<div class="legend">${legend}${r.effectiveBreaks.length?btn('config','<i class="breakdot"></i>整体休息','break','restKey','title="编辑整体休息"'):''}</div>`:''}`;
  $('.plotwrap',area).prepend(editBox);
  $('.trackClip',area).scrollLeft=xscroll;
  if(moved&&motion){
@@ -100,11 +109,11 @@ function chart(){
   const moves=[];
   $$('.trackrow',area).forEach((row,j)=>{
    const before=snapshotRows[j],after=$$('.interval',row);
-   if(!before?.length||!after.length)return;
+   if(!before?.length||before.length!==after.length)return;
    after.forEach((el,i)=>{
-    const a=before[Math.round(i*(before.length-1)/Math.max(1,after.length-1))],b=el.getBoundingClientRect();
+    const a=before[i],b=el.getBoundingClientRect();
     if(!b.width||!a.width||Math.abs(a.width-b.width)+Math.abs(a.left-b.left)<.45)return;
-    const dx=a.left-b.left,sx=Math.max(.35,Math.min(2,a.width/b.width));
+    const dx=a.left-b.left,sx=a.width/b.width;
     moves.push([el,dx,sx])
    })
   });
