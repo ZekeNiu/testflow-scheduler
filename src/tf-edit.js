@@ -399,17 +399,30 @@ function createPhase(e){
  }else if(list[pid+1].mode==='分组轮转')e.stage=pid+1;
  return pid+1
 }
+function moveDraftStation(from,index,pid){
+ const n=editing.next;
+ const start=phaseAt(n,from);
+ if(start===pid&&from===index)return false;
+ const before=anchors(n);
+ if(start!==pid){
+  const p=n.phases[start];
+  const left=before.filter(a=>a.phase===start).length-Number(n.stations[from].enabled!==false);
+  if(left<1){wrong('每个阶段至少保留一个启用的站点。需要合并时，请在后一阶段点“编辑阶段”。');return false}
+  if(p.mode==='分组轮转'&&+p.groups>left){wrong('移出后，原阶段的站点数少于轮转组数。请先调整组数。');return false}
+  p.count--;n.phases[pid].count++
+ }
+ n.stations.splice(index,0,n.stations.splice(from,1)[0]);
+ adjustAnchors(n,before);
+ if(editing.open===from)editing.open=index;
+ editing.changed=true;
+ drawEdit();savePending();
+ return true
+}
 function moveStationTo(e,to){
  const n=e.next,from=e.open,pid=phaseAt(n,from);
  if(to===pid||!n.phases?.[to])return;
- const a=anchors(n),s=n.stations.splice(from,1)[0];
- n.phases[pid].count--;
- const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0);
- n.stations.splice(at,0,s);n.phases[to].count++;
- e.open=at;
- if(!n.phases[pid].count)n.phases.splice(pid,1);
- syncPhase(n);e.multi=!!n.phases.length;adjustAnchors(n,a);
- e.changed=true;drawEdit();savePending()
+ const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0)-Number(pid<to);
+ if(!moveDraftStation(from,at,to))$('#stationStage').value=pid
 }
 function updateEdit(cmd,arg){
  if(!editing)return;
@@ -569,8 +582,8 @@ root.addEventListener('change',e=>{
  if(el.id==='cutAt'){editing.cutAt=el.value;cutHint(editing);savePending();return}
  if(el.id==='stationStage'){moveStationTo(editing,+el.value);return}
  if(el.id==='stationOrder'){
-  const e=editing,n=e.next,a=anchors(n),to=+el.value;
-  n.stations.splice(to,0,n.stations.splice(e.open,1)[0]);e.open=to;e.changed=true;adjustAnchors(n,a);drawEdit();savePending();return
+  const i=editing.open;
+  moveDraftStation(i,+el.value,phaseAt(editing.next,i));return
  }
  if(el.tagName!=='SELECT'&&el.type!=='checkbox'){
   if(el.name.endsWith('.staff')&&el.value==='')el.value='1';

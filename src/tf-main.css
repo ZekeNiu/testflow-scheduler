@@ -40,7 +40,7 @@
  --lift:0 0 0 1px rgb(var(--shadow-rgb)/.093),0 1px 2px rgb(var(--shadow-rgb)/.085),0 2px 6px rgb(var(--shadow-rgb)/.036),inset 0 1px 0 var(--shine);
  --floating:0 0 0 1px rgb(var(--shadow-rgb)/.065),0 4px 12px rgb(var(--shadow-rgb)/.075),0 16px 48px rgb(var(--shadow-rgb)/.12);
  --ease:cubic-bezier(.23,1,.32,1);--slide:cubic-bezier(.77,0,.175,1);
- --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:354px;--gutter:32px;--station-time:5.75rem;
+ --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:362px;--gutter:24px;--station-time:6.625rem;
  scrollbar-gutter:stable;
 }
 :root:is([data-theme=ink],[data-theme=ocean]){
@@ -322,7 +322,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .swatch i:first-child:after{width:21%;height:7px}
 .swatch i+i:before{width:75%;margin-left:7%;opacity:.38}
 .popover{transform-origin:top right}
-@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:365px;--station-time:6.375rem}.frame{width:min(1180px,87%)}.top{height:108px}}
+@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:373px;--station-time:6.875rem}.frame{width:min(1180px,87%)}.top{height:108px}}
 @media(max-width:1070px){
  :root{--pad:25px;--gutter:24px;--rail:261px;--gap:18px;--cell:60px}
  .frame{width:94%}.top{height:84px;gap:10px}

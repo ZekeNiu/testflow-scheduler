@@ -296,6 +296,10 @@ def main():
             for cancel in ('escape', 'outside'):
                 drag_row(page, rows, 0, 2, abort=cancel)
                 expect(rows.locator('.siteText b')).to_have_text(['甲', '乙', '丙'])
+            rows.first.press('Alt+ArrowDown')
+            expect(rows.locator('.siteText b')).to_have_text(['乙', '甲', '丙'])
+            rows.nth(1).press('Alt+ArrowUp')
+            expect(rows.locator('.siteText b')).to_have_text(['甲', '乙', '丙'])
             rows.first.click()
             expect(page.locator('[name="stations.0.name"]')).to_have_value('甲')
             page.locator('[data-draft="backList"]').click()
@@ -328,8 +332,25 @@ def main():
             drag_row(page, rows, 0, 3, .75)  # Do not empty the first phase.
             expect(page.locator('#editError')).to_be_visible()
             expect(rows.locator('.siteText b')).to_have_text(list('乙丙甲丁'))
+            rows.first.click()
+            page.locator('#stationStage').select_option('1')
+            expect(page.locator('#stationStage')).to_have_value('0')
+            expect(page.locator('#editError')).to_be_visible()
             page.locator('[data-ui="discard"]').click()
             assert saved(page) == after
+
+            # The global order can stay the same while a rotation gains a station.
+            page = attach(plan(version=5, scheduleSchema=1, stations=[station(name) for name in '甲乙丙丁'],
+                phases=[dict(name='轮转', count=2, mode='分组轮转', groups=2, rotation='sync'),
+                        dict(name='末段', count=2, mode='个人流水线')],
+                breaks=[dict(name='轮转后', afterStage=2, duration=60)]))
+            page.locator('[data-ui="sort"]').click()
+            rows = page.locator('.stationSet .slimButton')
+            drag_row(page, rows, 2, 1, .75)
+            expect(rows.locator('.siteText b')).to_have_text(list('甲乙丙丁'))
+            apply_settings(page)
+            assert [p['count'] for p in saved(page)['phases']] == [3, 1]
+            assert saved(page)['breaks'][0]['afterStage'] == 3
 
         def touch_drop():
             context = browser.new_context(viewport=dict(width=390, height=844), is_mobile=True,
@@ -357,11 +378,11 @@ def main():
 
         def time_columns():
             page = attach(plan(stations=[station('纵跳', duration=90), station('短跑', duration=59.5),
-                station('分组测试', kind='batch', cap=2, duration=3599), station('长时测试', duration=3690.125)]))
+                station('分组测试', kind='batch', cap=2, duration=3599), station('单腿纵跳', duration=105.25), station('长时测试', duration=3690.125)]))
             for width in [1100, 1440, 1920, 2560]:
                 page.set_viewport_size(dict(width=width, height=1000))
                 cells = page.locator('.sinfo > span')
-                expect(cells).to_have_text(['1分 30秒/人','59.5秒/人','59分 59秒/批','1时 1分 30.125秒/人'])
+                expect(cells).to_have_text(['1分 30秒/人','59.5秒/人','59分 59秒/批','1分 45.25秒/人','1时 1分 30.125秒/人'])
                 geometry = cells.evaluate_all("""els=>els.map(el=>{
                    const bounds=el.getBoundingClientRect(),row=el.closest('.siteRow').getBoundingClientRect();
                    const parts=[...el.children].map(s=>s.getBoundingClientRect());
@@ -370,7 +391,7 @@ def main():
                       Math.abs(bounds.left-document.querySelector('.stationCols span:nth-child(2)').getBoundingClientRect().left)]
                 })""")
                 assert all(ok and aligned<1 for lines,ok,aligned in geometry), (width, geometry)
-                assert all(lines<1.1 for lines,ok,aligned in geometry[:3]), (width,geometry)
+                assert all(lines<1.1 for lines,ok,aligned in geometry[:4]), (width,geometry)
 
         def local_profiles():
             page = attach(plan(title='临时测试甲', stations=[station('只在当前浏览器中')]))

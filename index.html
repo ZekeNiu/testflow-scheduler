@@ -49,7 +49,7 @@
  --lift:0 0 0 1px rgb(var(--shadow-rgb)/.093),0 1px 2px rgb(var(--shadow-rgb)/.085),0 2px 6px rgb(var(--shadow-rgb)/.036),inset 0 1px 0 var(--shine);
  --floating:0 0 0 1px rgb(var(--shadow-rgb)/.065),0 4px 12px rgb(var(--shadow-rgb)/.075),0 16px 48px rgb(var(--shadow-rgb)/.12);
  --ease:cubic-bezier(.23,1,.32,1);--slide:cubic-bezier(.77,0,.175,1);
- --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:354px;--gutter:32px;--station-time:5.75rem;
+ --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:362px;--gutter:24px;--station-time:6.625rem;
  scrollbar-gutter:stable;
 }
 :root:is([data-theme=ink],[data-theme=ocean]){
@@ -331,7 +331,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .swatch i:first-child:after{width:21%;height:7px}
 .swatch i+i:before{width:75%;margin-left:7%;opacity:.38}
 .popover{transform-origin:top right}
-@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:365px;--station-time:6.375rem}.frame{width:min(1180px,87%)}.top{height:108px}}
+@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:373px;--station-time:6.875rem}.frame{width:min(1180px,87%)}.top{height:108px}}
 @media(max-width:1070px){
  :root{--pad:25px;--gutter:24px;--rail:261px;--gap:18px;--cell:60px}
  .frame{width:94%}.top{height:84px;gap:10px}
@@ -4259,17 +4259,30 @@ function createPhase(e){
  }else if(list[pid+1].mode==='分组轮转')e.stage=pid+1;
  return pid+1
 }
+function moveDraftStation(from,index,pid){
+ const n=editing.next;
+ const start=phaseAt(n,from);
+ if(start===pid&&from===index)return false;
+ const before=anchors(n);
+ if(start!==pid){
+  const p=n.phases[start];
+  const left=before.filter(a=>a.phase===start).length-Number(n.stations[from].enabled!==false);
+  if(left<1){wrong('每个阶段至少保留一个启用的站点。需要合并时，请在后一阶段点“编辑阶段”。');return false}
+  if(p.mode==='分组轮转'&&+p.groups>left){wrong('移出后，原阶段的站点数少于轮转组数。请先调整组数。');return false}
+  p.count--;n.phases[pid].count++
+ }
+ n.stations.splice(index,0,n.stations.splice(from,1)[0]);
+ adjustAnchors(n,before);
+ if(editing.open===from)editing.open=index;
+ editing.changed=true;
+ drawEdit();savePending();
+ return true
+}
 function moveStationTo(e,to){
  const n=e.next,from=e.open,pid=phaseAt(n,from);
  if(to===pid||!n.phases?.[to])return;
- const a=anchors(n),s=n.stations.splice(from,1)[0];
- n.phases[pid].count--;
- const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0);
- n.stations.splice(at,0,s);n.phases[to].count++;
- e.open=at;
- if(!n.phases[pid].count)n.phases.splice(pid,1);
- syncPhase(n);e.multi=!!n.phases.length;adjustAnchors(n,a);
- e.changed=true;drawEdit();savePending()
+ const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0)-Number(pid<to);
+ if(!moveDraftStation(from,at,to))$('#stationStage').value=pid
 }
 function updateEdit(cmd,arg){
  if(!editing)return;
@@ -4429,8 +4442,8 @@ root.addEventListener('change',e=>{
  if(el.id==='cutAt'){editing.cutAt=el.value;cutHint(editing);savePending();return}
  if(el.id==='stationStage'){moveStationTo(editing,+el.value);return}
  if(el.id==='stationOrder'){
-  const e=editing,n=e.next,a=anchors(n),to=+el.value;
-  n.stations.splice(to,0,n.stations.splice(e.open,1)[0]);e.open=to;e.changed=true;adjustAnchors(n,a);drawEdit();savePending();return
+  const i=editing.open;
+  moveDraftStation(i,+el.value,phaseAt(editing.next,i));return
  }
  if(el.tagName!=='SELECT'&&el.type!=='checkbox'){
   if(el.name.endsWith('.staff')&&el.value==='')el.value='1';
@@ -4451,23 +4464,6 @@ const editBox=$('#station-editor');
  const number=row=>Number(row.dataset.site??row.dataset.pos);
  const source=target=>target.closest?.('.siteName,.slimButton')?.closest(rows);
  let drag=null,skipClick=false;
- function moveDraft(n,from,index,pid){
-  const start=phaseAt(n,from);
-  if(start===pid&&from===index)return false;
-  const before=anchors(n);
-  if(start!==pid){
-   const p=n.phases[start];
-   const left=before.filter(a=>a.phase===start).length-Number(n.stations[from].enabled!==false);
-   if(left<1){wrong('原阶段至少要保留一个启用的站点。要合并阶段，请点“编辑阶段”。');return false}
-   if(p.mode==='分组轮转'&&+p.groups>left){wrong('移出后，原阶段的站点数少于轮转组数。请先调整组数。');return false}
-   p.count--;n.phases[pid].count++
-  }
-  n.stations.splice(index,0,n.stations.splice(from,1)[0]);
-  adjustAnchors(n,before);
-  editing.changed=true;
-  drawEdit();savePending();
-  return true
- }
  function place(row,target,below,keyboard=false){
   const draft=row.matches('.slimButton'),n=draft?editing?.next:state;
   if(!n||!row.isConnected||!target?.isConnected||target===row)return;
@@ -4476,7 +4472,7 @@ const editBox=$('#station-editor');
   // A drop on the other side of a phase boundary may change membership
   // without changing the station's absolute index.
   const dest=same?j:j+Number(below)-Number(i<j);
-  if(!(draft?moveDraft(n,i,dest,pid):reorder(i,j)))return;
+  if(!(draft?moveDraftStation(i,dest,pid):reorder(i,j)))return;
   const el=draft?$(`.slimButton[data-pos="${dest}"]`,root):$(`.siteRow[data-site="${dest}"] .siteName`,editBox);
   if(!el)return;
   if(keyboard){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'})}

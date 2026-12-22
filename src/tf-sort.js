@@ -4,23 +4,6 @@
  const number=row=>Number(row.dataset.site??row.dataset.pos);
  const source=target=>target.closest?.('.siteName,.slimButton')?.closest(rows);
  let drag=null,skipClick=false;
- function moveDraft(n,from,index,pid){
-  const start=phaseAt(n,from);
-  if(start===pid&&from===index)return false;
-  const before=anchors(n);
-  if(start!==pid){
-   const p=n.phases[start];
-   const left=before.filter(a=>a.phase===start).length-Number(n.stations[from].enabled!==false);
-   if(left<1){wrong('原阶段至少要保留一个启用的站点。要合并阶段，请点“编辑阶段”。');return false}
-   if(p.mode==='分组轮转'&&+p.groups>left){wrong('移出后，原阶段的站点数少于轮转组数。请先调整组数。');return false}
-   p.count--;n.phases[pid].count++
-  }
-  n.stations.splice(index,0,n.stations.splice(from,1)[0]);
-  adjustAnchors(n,before);
-  editing.changed=true;
-  drawEdit();savePending();
-  return true
- }
  function place(row,target,below,keyboard=false){
   const draft=row.matches('.slimButton'),n=draft?editing?.next:state;
   if(!n||!row.isConnected||!target?.isConnected||target===row)return;
@@ -29,7 +12,7 @@
   // A drop on the other side of a phase boundary may change membership
   // without changing the station's absolute index.
   const dest=same?j:j+Number(below)-Number(i<j);
-  if(!(draft?moveDraft(n,i,dest,pid):reorder(i,j)))return;
+  if(!(draft?moveDraftStation(i,dest,pid):reorder(i,j)))return;
   const el=draft?$(`.slimButton[data-pos="${dest}"]`,root):$(`.siteRow[data-site="${dest}"] .siteName`,editBox);
   if(!el)return;
   if(keyboard){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'})}
