@@ -47,7 +47,7 @@ function resourcesSetup(n){
    <h3>共用设备</h3>
    ${canAdd?'<button class="btn sm raised" type="button" data-device="add">添加设备</button>':''}
   </div>
-  <p class="setHint">${n.stations.length?'测试和复位期间，一台设备只能供一个工位或一批人使用。':'添加站点后可设置共用设备。'}</p>
+  <p class="setHint">${rows?'测试和复位期间，一台设备只能供一个工位或一批人使用。':n.stations.length?'各站设备独立时留空。多个站点共用同一台设备时，请添加设备并勾选相关站点。':'添加站点后可设置共用设备。'}</p>
   ${rows?`<div class="devicesList">${rows}</div>`:''}
   ${!canAdd&&rows?'<p class="setHint">每站限选一台设备。更换时，请先解除原有关联。</p>':''}
  </section>`

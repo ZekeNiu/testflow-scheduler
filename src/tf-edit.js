@@ -62,7 +62,7 @@ function adjustAnchors(n,prior){
  n.breaks.forEach(b=>{
   const a=prior[b.afterStage-1];if(!a)return;
   if(prior.length===after.length&&prior.every((v,i)=>v.site===after[i].site)&&a.last&&after[b.afterStage-1]?.last)return;
-  const match=after.findIndex(v=>v.ok&&(a.rotate?(v.rotate&&v.phase===a.phase&&v.round===a.round):(!v.rotate&&v.site===a.site)));
+  const match=after.findIndex(v=>v.ok&&(a.rotate?(v.rotate&&v.phase===a.phase&&(a.last?v.last:v.round===a.round)):(!v.rotate&&v.site===a.site)));
   b.afterStage=match+1
  })
 }
@@ -255,7 +255,7 @@ function sitesSetup(e,n){
  ${p.count&&!multi?`<div class="slimGrid slimLabels"><span>站点名称</span><span>测试方式</span><span>容量</span><span>耗时</span><span></span></div>`:''}
  ${all.slice(first,cursor).map((s,k)=>{
  const i=first+k,b=s.kind==='batch';
- return dp('expand',`<span class="siteText"><span>${i+1}</span><b>${esc(s.name||'未命名站点')}</b></span><span>${b?'整批测试':'独立工位'}</span><span>${esc(s.cap)} ${b?'人/批':'个工位'}</span><span>${duration(Number(s.duration)||0)} / ${b?'批':'人'}</span><span class="rowLink">${s.enabled===false?'已停用':'编辑'}</span>`,i,'slimGrid slimButton'+(s.enabled===false?' inactive':''),`aria-label="编辑第 ${i+1} 站 ${esc(s.name)}"`)
+ return dp('expand',`<span class="siteText"><span>${i+1}</span><b>${esc(s.name||'未命名站点')}</b></span><span>${b?'整批测试':'独立工位'}</span><span>${esc(s.cap)} ${b?'人/批':'个工位'}</span><span>${duration(Number(s.duration)||0)} / ${b?'批':'人'}</span><span class="rowLink">${s.enabled===false?'已停用':'编辑'}</span>`,i,'slimGrid slimButton'+(s.enabled===false?' inactive':''),`aria-label="编辑第 ${i+1} 站 ${esc(s.name)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="点击编辑，拖动排序"`)
  }).join('')}
  </section>`
  }).join('')}
@@ -584,8 +584,3 @@ root.addEventListener('change',e=>{
 });
 root.addEventListener('submit',e=>{e.preventDefault();if(editing)applyEdit();else if($('#titleEdit'))rename();else if($('#archiveName'))saveArchive()});
 const editBox=$('#station-editor');
-let dragging=-1;
-editBox.addEventListener('dragstart',e=>{let a=e.target.closest('[data-site]');if(!a)return;dragging=+a.dataset.site;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragging));a.classList.add('dragging')});
-editBox.addEventListener('dragover',e=>{if(dragging<0)return;e.preventDefault();let a=e.target.closest('[data-site]');$$('.siteRow').forEach(el=>el.classList.toggle('dragtarget',el===a))});
-editBox.addEventListener('drop',e=>{e.preventDefault();let a=e.target.closest('[data-site]');if(a&&dragging>=0)reorder(dragging,+a.dataset.site);dragging=-1});
-document.addEventListener('dragend',()=>{dragging=-1;$$('.siteRow').forEach(el=>el.classList.remove('dragging','dragtarget'))});

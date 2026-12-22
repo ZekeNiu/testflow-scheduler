@@ -64,7 +64,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='startPerson'){personStart=Math.floor(Number(e.target.value)||1);chart()}
  if(e.target.id==='pSize'){personSize=+e.target.value;chart()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!hint.hidden)leaveChart();if(compact&&!$('dialog[open]')&&!pop.matches(':popover-open')){compact=false;chart();$('#timeline [data-ui=expand]')?.focus({preventScroll:true})}}});
+document.addEventListener('keydown',e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(!hint.hidden)leaveChart();if(compact&&!$('dialog[open]')&&!pop.matches(':popover-open')){compact=false;chart();$('#timeline [data-ui=expand]')?.focus({preventScroll:true})}}});
 let resize;
 window.addEventListener('resize',()=>{cancelAnimationFrame(resize);resize=requestAnimationFrame(()=>{if(current==='home'&&checked?.result)chart();if(pop.matches(':popover-open'))pop.hidePopover()})});
 function boot(){

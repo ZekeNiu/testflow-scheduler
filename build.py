@@ -25,7 +25,7 @@ def build():
     # The offline exporter reuses the blank body and the same worker source.
     scripts = (f'<template id="blank-body">{body}</template>\n'
                f'<script type="application/json" id="testflow-optimizer-worker">{worker_data}</script>')
-    parts = ['legacy', 'main', 'chart', 'resources', 'edit', 'draft', 'files', 'init', 'end']
+    parts = ['legacy', 'main', 'chart', 'resources', 'edit', 'sort', 'draft', 'files', 'init', 'end']
     ui = '\n'.join(source(f'tf-{name}.js') for name in parts)
     for script in [*app.values(), source('tf-tables.js'), source('tf-opt.js'), ui]:
         scripts += f'\n<script data-app>\n{script}\n</script>\n'

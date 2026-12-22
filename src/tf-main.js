@@ -119,15 +119,20 @@ function metrics(){
  $('#values').innerHTML=cols.join('');
  if(prev.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$$('.statNum').forEach((el,i)=>{if(prev[i]!==el.textContent)el.animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:230,easing:'cubic-bezier(.18,.72,.34,1)'})})
 }
+function stationDuration(s){
+ if(s.enabled===false)return '已停用';
+ const label=duration(+s.duration).replace(/ (时|分|秒)/g,'$1')+(s.kind==='batch'?'/批':'/人');
+ return label.split(' ').map(part=>`<span>${esc(part)}</span>`).join(' ')
+}
 function stationList(){
  const n=state.stations.length;
  const mobileOpen=$('#board').classList.contains('editingCaps');
  $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+btn('sort','站点与阶段','','btn ghost sm')+btn('config',state.breaks.length?'整体休息 · '+state.breaks.filter(x=>x.enabled!==false).length+' 段':'整体休息','break','btn ghost sm')+historyBtns();
  $('#station-editor').innerHTML=`<div class="rowtop stationCols"><span>测试站点</span><span>耗时</span><span>工位 / 批量</span></div>
  <div class="stations">${state.stations.map((s,i)=>{
- let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name),detail=off?'已停用':duration(+s.duration)+(s.kind==='batch'?' / 批':' / 人');
- return `<div class="siteRow ${off?'off':''}" data-site="${i}" draggable="true">
- ${btn('station',`<span class="sinfo"><strong>${nm||'未命名'}</strong><span>${detail}</span></span>`,i,'siteName',`title="编辑${nm}"`)}
+ let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name);
+ return `<div class="siteRow ${off?'off':''}" data-site="${i}">
+ ${btn('station',`<span class="sinfo"><strong>${nm||'未命名'}</strong><span>${stationDuration(s)}</span></span>`,i,'siteName',`title="编辑${nm}，拖动排序" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"`)}
  ${off?btn('enable','启用',i,'btn sm'):`<div class="steps" title="${lab}">${ib('minus','minus','减少'+nm+lab,i,'dec',15)}${btn('station',esc(s.cap),i,'cap',`aria-label="编辑${nm}${lab}"`)}${ib('plus','plus','增加'+nm+lab,i,'inc',15)}</div>`}</div>`
  }).join('')}</div>`;
  $$('.siteRow').forEach((el,i)=>{if(!$('.dec',el))return;$('.dec',el).disabled=state.stations[i].cap<=1;$('.inc',el).disabled=state.stations[i].cap>=500})

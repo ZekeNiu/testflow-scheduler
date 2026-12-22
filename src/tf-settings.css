@@ -153,3 +153,26 @@
  .subHead .flowActions .btn.sm{padding-inline:9px}
 }
 @media(max-width:350px){.settings .modes button{white-space:normal;font-size:.82rem}.slimGrid>span:nth-child(3){padding-left:16px}}
+
+/* A lifted name and a soft landing area keep the timeline grid stationary. */
+.siteName,.slimButton{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.siteName:active:enabled,.slimButton:active:enabled{transform:none}
+.slimButton .rowLink{cursor:pointer}
+.stationSorting,.stationSorting *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.stationSorting :is(.siteRow,.slimButton){transition:opacity .14s,box-shadow .14s,background-color .14s}
+.stationSorting .sortSource:is(.siteRow,.slimButton){
+ opacity:.32;background:var(--soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 26%,transparent)
+}
+.stationSorting .sortTarget:is(.siteRow,.slimButton){
+ background:color-mix(in srgb,var(--accent) 6%,var(--paper));
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent)
+}
+.sortFloat{
+ position:fixed;z-index:100;top:0;left:0;display:flex;align-items:center;gap:10px;
+ max-width:min(370px,85vw);border-radius:14px;padding:10px 16px;pointer-events:none;
+ background:var(--raised);box-shadow:var(--floating);font-size:.95rem;white-space:nowrap
+}
+.sortFloat strong{min-width:0;text-overflow:ellipsis;overflow:hidden;font-weight:500}
+.sortFloat span{font-size:.9rem;color:var(--muted)}
+.sortFloat span:empty{display:none}
+
