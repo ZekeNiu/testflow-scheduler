@@ -128,3 +128,22 @@
 .ft-details tr.ft-stripe:is(:hover,:focus-within) td{background:var(--tint)}
 .ft-column-toggle{height:40px;gap:7px!important;color:var(--muted);padding-inline:10px!important}
 @container ft-table (max-width:580px){.ft-column-toggle{background:var(--soft)!important}}
+.ft-views.seg{display:grid;grid-template-columns:repeat(var(--views),minmax(0,1fr));max-width:100%;margin-left:auto}
+.ft-views.seg:before{width:calc((100% - 8px)/var(--views))}
+.ft-views.seg button{font-size:.94rem;min-width:0;padding:0 14px}
+.ft-ellipsis,.ft-duty-list{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:12em}
+.ft-duty-list{max-width:13em}
+.ft-assigned{max-width:12rem;white-space:normal;overflow-wrap:anywhere}
+.ft-batch{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px}
+.ft-batch .btn.sm{min-width:76px}
+.ft-duty .ft-link{font-weight:500}
+.ft-duty .ft-site span{max-width:11em}
+@container ft-table (max-width:580px){
+ .ft-duty .ft-ellipsis,.ft-details .ft-ellipsis{max-width:7em}
+ .ft-duty-list{max-width:10em}
+ .ft-assigned{max-width:8rem}
+}
+@media(max-width:690px){
+ .ft-views.seg{width:100%;margin-top:4px}
+ .ft-views.seg button{padding-inline:4px;font-size:.91rem}
+}

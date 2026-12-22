@@ -18,14 +18,14 @@ def build():
     for marker in ('<!--STYLES-->', '<body>', '<!--SCRIPTS-->'):
         if markup.count(marker) != 1:
             raise ValueError(f'Expected one {marker} in tf-body.html')
-    css = '\n'.join(source(f'tf-{name}.css') for name in ('main', 'tables', 'opt'))
+    css = '\n'.join(source(f'tf-{name}.css') for name in ('main', 'tables', 'opt', 'settings', 'chart', 'resources', 'library'))
     markup = markup.replace('<!--STYLES-->', f'<style data-testflow>\n{css}\n</style>')
     body = markup.split('<body>', 1)[1].split('<!--SCRIPTS-->', 1)[0]
     worker_data = json.dumps(worker, ensure_ascii=False).replace('<', '\\u003c')
     # The offline exporter reuses the blank body and the same worker source.
     scripts = (f'<template id="blank-body">{body}</template>\n'
                f'<script type="application/json" id="testflow-optimizer-worker">{worker_data}</script>')
-    parts = ['legacy', 'main', 'chart', 'edit', 'files', 'init', 'end']
+    parts = ['legacy', 'main', 'chart', 'resources', 'edit', 'draft', 'files', 'init', 'end']
     ui = '\n'.join(source(f'tf-{name}.js') for name in parts)
     for script in [*app.values(), source('tf-tables.js'), source('tf-opt.js'), ui]:
         scripts += f'\n<script data-app>\n{script}\n</script>\n'

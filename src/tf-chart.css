@@ -1,0 +1,22 @@
+/* Headers share a row height across the label, time and duration columns. */
+.tf-phase-band{height:38px;min-width:0;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.9rem;line-height:1.25}
+.tf-phase-label strong,.tf-phase-label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tf-phase-label strong,.tf-phase-key,.tf-phase-person{font-size:.95rem;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.tf-phase-label span{flex:none;max-width:58%}
+.names .tf-phase-label{padding-right:6px}
+.names .tf-phase-label span{display:none}
+.tf-phase-track{position:relative;z-index:2;background:var(--paper);white-space:nowrap;overflow:hidden}
+.tf-phase-key{flex-basis:100%;overflow-wrap:anywhere}
+.tf-phase-person{display:flex;align-items:baseline;gap:12px;margin:16px 0 5px;overflow-wrap:anywhere}
+.tf-phase-person span{font-size:.91rem;font-weight:400;color:var(--muted);white-space:nowrap}
+.personEvents .personEvent>div{min-width:0;overflow-wrap:anywhere}
+.personEvents .personEvent>div:last-child{flex:0 0 auto;max-width:57%}
+.personEvents .personEvent strong{font-weight:500}
+.quietbox .kv strong{min-width:0;overflow-wrap:anywhere}
+.quietbox .kv span{flex:none}
+.snaplist .snapshotRow span:last-child{font-variant-numeric:tabular-nums}
+@media(max-width:780px){
+ .tf-phase-band{height:35px;font-size:.875rem}
+ .tf-phase-label strong{font-size:.9rem}
+ .personEvents .personEvent{align-items:flex-start}
+}

@@ -22,10 +22,21 @@
   const currentMetrics=()=>O.metrics(calc.result), key=()=>JSON.stringify([inputKey,opts,resource]);
   const visibleRow=()=>hand?manual:report?.rows.find(r=>r.id===picked)||report?.recommendation||report?.best||report?.rows[0];
   const blocked=()=>!calc?.result||resource==='shared'||profileError;
-  const setRangeDefaults=()=>{opts.capacityRanges=calc.config.stations.map(s=>({inputIndex:s.inputIndex,max:s.cap}))};
+  // Solver rows use inputIndex for speed. User-defined limits belong to a station
+  // and travel with its id when the route, head count or opening time changes.
+  let memory=new Map();
+  const setRangeDefaults=()=>{opts.capacityRanges=O.remapRanges(raw,calc.config.stations,memory)};
   const context=()=>({version:1,options:copy(opts),resource});
   function save(){
-    storage.write(prefs,{...context(),version:2,signature});
+    const caps=capMap(opts),next=new Map();
+    for(const [index,s] of raw.stations.entries()){
+      if(!s?.id)continue;
+      const prev=memory.get(s.id),max=caps.get(index)??(prev?.kind===s.kind?prev.max:null);
+      if(Number.isInteger(max))next.set(s.id,{max,kind:s.kind})
+    }
+    memory=next;
+    storage.write(prefs,{...context(),version:2,signature,capacityById:[...memory]});
+    if(typeof window!=='undefined')window.TF?.refreshSave?.();
   }
   try{
     const saved=storage.read(prefs)||(!localScope&&storage.read('testflow-optimizer-preferences-v2'));
@@ -33,6 +44,7 @@
       if(saved.resource==='shared')resource='shared';
       opts=O.options(saved.options);signature=saved.signature||'';
       if(saved.resource==='independent')resource='independent';
+      if(Array.isArray(saved.capacityById))memory=new Map(saved.capacityById);
     }else{
       const older=!localScope&&storage.read('testflow-optimizer-preferences-v1');
       if(older?.version===1)opts=O.options(older.options)
@@ -58,6 +70,7 @@
     return options
   }
   function restore(v){
+    memory.clear();
     resetScope();
     if(v?.resource==='shared')resource='shared';
     if(v!=null){
@@ -69,14 +82,35 @@
     save();auto.invalidate();paint();request()
   }
   function sync(source,checked){
+    const firstLoad=!raw;
+    const idsChanged=Array.isArray(raw?.stations)&&raw.stations.some((s,i)=>s?.id!==source?.stations?.[i]?.id);
     raw=copy(source);calc=checked;
     if(!checked?.result){inputKey='';undo=null;resetResult();auto.invalidate();paint();return}
     const nextKey=O.inputKey(raw), nextScope=JSON.stringify(checked.config);
     if(nextKey!==inputKey||signature!==nextScope){
-      if(signature!==nextScope){
+      if(signature!==nextScope||idsChanged){
+        // Releases without station ids retained an indexed configuration.
+        // Only recover those limits on startup if identity is unambiguous.
+        if(firstLoad&&!memory.size&&signature){
+          try{
+            const old=JSON.parse(signature).stations;
+            const caps=capMap(opts);
+            for(const s of checked.config.stations){
+              const previous=old.find(x=>x.inputIndex===s.inputIndex);
+              const id=raw.stations[s.inputIndex]?.id;
+              if(id&&previous?.name===s.name&&previous.kind===s.kind&&previous.cap===s.cap){
+                memory.set(id,{kind:s.kind,max:caps.get(s.inputIndex)});
+              }
+            }
+          }catch{}
+        }
         signature=nextScope;resetScope();save();
       }else{
-        resetResult();try{normalizeRanges(opts)}catch{setRangeDefaults()}
+        resetResult();
+        if(firstLoad&&!memory.size){
+          try{normalizeRanges(opts)}catch{setRangeDefaults()}
+        }else setRangeDefaults();
+        save();
         if(undo&&undo.after!==nextKey)undo=null
       }
       inputKey=nextKey;
@@ -123,7 +157,7 @@
     const result=await worker({action:'search',raw,options},ctrl);
     if(!result?.finished||ctrl.cancelled()||options.allowCapacity||result.recommendation&&!result.recommendation.current||options.maxChanged===0)return result;
     const cfg=TestFlow.validate(raw).config;
-    const ranges=cfg.stations.filter(s=>s.cap<Math.min(500,cfg.n)).map(s=>({inputIndex:s.inputIndex,max:s.cap+1}));
+    const ranges=cfg.stations.filter(s=>s.cap<Math.min(500,cfg.n,O.laneLimit(raw,s.inputIndex))).map(s=>({inputIndex:s.inputIndex,max:s.cap+1}));
     if(!ranges.length)return result;
     // A separate one-unit scenario informs the user. It is outside the approved search space.
     const probeOpt={...options,allowArrival:false,allowRotation:false,allowModes:false,allowCapacity:true,maxChanged:1,capacityRanges:ranges,maxCandidates:Math.min(options.maxCandidates,21)};
@@ -168,7 +202,7 @@
     const el=$('#advice');if(!el)return;
     let title='',desc='',action='查看详情',a='details';
     if(calc?.result&&dismissed!==signature){
-      if(resource==='shared'){title='已暂停优化';desc='站点间存在共享资源';action='核对资源'}
+      if(resource==='shared'){title='已暂停优化';desc='站点间存在共享资源，尚未登记';action='核对资源'}
       else if(profileError){title='请核对优化条件';action='修改条件'}
       else if(state.status==='error'){title='方案分析未完成';action='重新分析';a='rerun'}
       else if(state.status==='paused'){title='方案分析已暂停';action='继续分析';a='rerun'}
@@ -202,6 +236,27 @@
   function fold(id,name,content,summary=''){
     return `<details class="of-fold" data-of-fold="${id}" ${preservedOpen.has(id)?'open':''}><summary>${name}<span>${summary}</span>${icon('chevron')}</summary><div class="of-foldin">${content}</div></details>`
   }
+  function routeLabel(){
+    if(raw.phases?.length>1)return raw.phases.length+' 个阶段';
+    const c=calc.config;
+    return c.mode==='分组轮转'?c.groups+' 组'+({sync:'同步轮转',independent:'独立轮转',flex:'灵活轮转'}[c.rotation]||'同步轮转'):c.mode
+  }
+  function routeOptions(){
+    if(O.fixedRoute(raw))return '<p class="of-route">'+esc(routeLabel())+' · 保持原有组织方式</p>';
+    return toggle('allowModes','流水线与全员逐站切换')+toggle('allowRotation','同步轮转与组数')
+  }
+  function resourceSummary(){
+    const c=calc.config,count=new Set(c.stations.map(s=>s.equipment).filter(Boolean)).size,parts=[];
+    if(c.staffCount)parts.push(c.staffCount+' 名工作人员');
+    if(count)parts.push(count+' 台共用设备');
+    return parts.join(' · ')||'设置人员与设备'
+  }
+  function capacityHint(){
+    const caps=capMap(opts),limited=calc.config.stations.filter(s=>(caps.get(s.inputIndex)||s.cap)>O.laneLimit(raw,s.inputIndex));
+    if(!limited.length)return '';
+    const one=limited[0],n=O.laneLimit(raw,one.inputIndex);
+    return (limited.length===1?one.name+'受人员或设备限制，最多同时开放 '+n+' 个工位。':limited.length+' 个站点受人员或设备限制，按实际可并行的工位数比较。');
+  }
   function settings(){
     const boundaries=Object.entries(limitUnits).map(([k,u])=>numField(k,labels[O.limits[k]],u,opts[k]==null?null:opts[k]/(u==='分'?60:1),0,1e9,true)).join('');
     const capacity=calc.config.stations.map(s=>numField('cap'+s.inputIndex,s.name,s.kind==='batch'?'人':'个',capMap(opts).get(s.inputIndex),s.cap,500)).join('');
@@ -209,16 +264,17 @@
     return `<div class="of-options card">
       <h2>优化条件</h2>
       <label class="of-pick">优先目标<select data-of-set="goal">${choices(goals,opts.goal)}</select></label>
-      <label class="of-pick">站点资源<select id="optimizer-resource" data-of-set="resource">${choices({unconfirmed:'待核实',independent:'各站独立',shared:'跨站共用设备或人员'},resource)}</select></label>
+      <label class="of-pick">资源核对<select id="optimizer-resource" data-of-set="resource">${choices({unconfirmed:'待核实',independent:'已核实',shared:'仍有未登记的共享资源'},resource)}</select></label>
+      <button class="btn ghost sm of-config" type="button" data-ui="config" data-val="resources" aria-label="设置人员与设备">${esc(resourceSummary())}</button>
       <h3>允许调整</h3>
-      ${toggle('allowModes','流水线与全员逐站切换')}
-      ${toggle('allowRotation','分组轮转与组数')}
+      ${routeOptions()}
       ${toggle('allowArrival','集中或分批到场')}
       ${toggle('allowCapacity','站点容量')}
       <div id="of-range" ${opts.allowCapacity?'':'hidden'}>
         <h4>实际可用上限</h4>
         <p>独立站填工位数，整批站填每批人数。</p>
         ${capacity}
+        <p id="of-lanes">${esc(capacityHint())}</p>
         ${numField('maxChanged','最多调整站点','站',opts.maxChanged,0,20,true)}
       </div>
       ${fold('limits','可接受上限',boundaries,count?'已设 '+count+' 项':'不限')}
@@ -238,7 +294,7 @@
     const e=$('#of-manual');if(!e||!calc?.result)return;
     const sites=calc.config.stations, caps=capMap(opts);
     const body=!opts.allowCapacity?`<p>设置可用上限后，可同时试算多个站点的增减。</p>${btn('allow','开启容量调整','sm')}`:
-      `<div class="of-head"><span>${trialBase?'按候选方案的组织方式':'按当前组织方式'} · ${esc(trialBase?.patch.mode||calc.config.mode)}</span>${btn('reset','恢复当前值','ghost sm')}</div><div class="of-fields">${sites.map(s=>numField('target'+s.inputIndex,s.name,s.kind==='batch'?'人':'个',targets[s.inputIndex]??s.cap,1,caps.get(s.inputIndex)||s.cap)).join('')}</div>
+      `<div class="of-head"><span>${trialBase?'按候选方案的组织方式':'按当前组织方式'} · ${esc(O.fixedRoute(raw)?routeLabel():trialBase?.patch.mode||routeLabel())}</span>${btn('reset','恢复当前值','ghost sm')}</div><div class="of-fields">${sites.map(s=>numField('target'+s.inputIndex,s.name,s.kind==='batch'?'人':'个',targets[s.inputIndex]??s.cap,1,caps.get(s.inputIndex)||s.cap)).join('')}</div>
       <div class="of-actions">${btn('trial','比较手动方案','primary','id="of-trial" '+(blocked()?'disabled':''))}<span class="of-note" id="of-trial-error" role="alert">${esc(trialError)}</span></div>`;
     e.innerHTML=`<div class="of-card of-man card">${fold('manual','手动试算',body)}</div>`
   }
@@ -280,7 +336,7 @@
     let title='',note='',action='';
     if(!calc?.result)return;
     const row=visibleRow();
-    if(resource==='shared'){title='已暂停方案优化';note='当前有设备或测试员跨站共用，无法核实同时占用的冲突。请先核对站点资源。'}
+    if(resource==='shared'){title='已暂停方案优化';note='请在「人员与设备」中补全共用资源，再将资源核对改为「已核实」。'}
     else if(profileError){title='请检查优化条件';note=profileError}
     else if(!hand&&['pending','running','deferred'].includes(state.status)){title=progressText();action=btn('pause','暂停分析','sm')}
     else if(!hand&&state.status==='paused'){title='已暂停分析';action=btn('rerun','继续分析','sm')}
@@ -306,16 +362,16 @@
     e.innerHTML=layoutTitle()+`<div class="of-status"><span>${esc(usage)}</span>${btn('rerun','重新比较','ghost sm')}</div>
     ${alternatives.length>1||manual?`<div class="of-switch">${alternatives.map(r=>btn('row',rowTitle(r),'sm',`data-id="${r.id}" aria-pressed="${!hand&&row===r}"`)).join('')}${manual?btn('manual','手动方案','sm',`aria-pressed="${hand}"`):''}</div>`:''}
     <div class="of-summary"><div><h3>${esc(status)}</h3>
-      ${!row.current?`<p>${esc(shortChanges(row))}</p>`:report?.tested===1?'<p>当前比较范围只包含原方案。</p>':report?.recommendation?.current&&report?.best&&!report.best.current&&!hand?'<p>优先目标的变化尚未达到设定幅度。</p>':''}
+      ${!row.current?`<p>${esc(shortChanges(row))}</p>`:report?.tested===1?(O.fixedRoute(raw)&&!opts.allowCapacity&&!opts.allowArrival?'<p>如需比较，请允许调整到场方式或站点容量。</p>':'<p>当前比较范围只包含原方案。</p>'):report?.recommendation?.current&&report?.best&&!report.best.current&&!hand?'<p>优先目标的变化尚未达到设定幅度。</p>':''}
       ${breaches.length?`<p class="of-note">当前超出${limitNames(breaches)}上限</p>`:''}
       ${excluded&&!row.current?`<p class="of-note">该方案超出${limitNames(row.violations)}上限</p>`:''}
       ${!excluded&&increases.length?`<p class="of-note">${increases.slice(0,2).map(j=>labels[j]+'增加 '+format(j,row.metrics[j]-m[j])).join('，')}</p>`:''}</div>
       ${canApply?btn('preview','预览调整','primary'):''}</div>
     ${extra}
     ${row.current?baseline(m):comparison(m,row.metrics,row.id==='manual'?'手动方案':'调整后')}
-    ${!row.current?`<div class="of-actions">${btn('tweak','基于此方案微调','ghost sm')}</div>`:''}
+    ${!row.current?`<div class="of-actions">${btn('tweak','基于此方案微调','ghost sm')}${canApply?btn('saveCandidate','另存方案','sm raised'):''}</div>`:''}
     ${stressBlock()}${candidateList()}
-    ${report?.notes?.some(s=>s.startsWith('已有整体休息'))?'<p class="of-subtle">已保留整体休息的位置。按轮次休息与按站点休息的安排分别比较。</p>':''}`;
+    ${calc.config.breaks.length?'<p class="of-subtle">已保留统一休息的位置和时长。</p>':''}`;
   }
   function baseline(m){
     return `<div class="of-overview">${['actual','meanWait','peak'].map(k=>`<div><span>${labels[k]}</span><strong>${format(k,m[k])}</strong></div>`).join('')}</div>`+
@@ -357,6 +413,7 @@
       }else next[k]=v===''?null:n*(limitUnits[k]==='分'?60:1);
     }
     applyPref(next);
+    const hint=$('#of-lanes');if(hint)hint.textContent=capacityHint();
     const label=$('[data-of-fold="limits"] summary span');
     if(label){const count=Object.keys(O.limits).filter(k=>opts[k]!=null).length;label.textContent=count?'已设 '+count+' 项':'不限'}
   }
@@ -410,7 +467,25 @@
     let d=$('#of-modal');if(!d){
       d=document.createElement('dialog');d.id='of-modal';d.setAttribute('aria-labelledby','of-title');
       d.addEventListener('close',()=>{if(!d.open)pending=null});
-      d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});
+      // The click target can be the dialog even when selection began on a child.
+      // Dismiss only a complete, stationary primary click on the actual backdrop.
+      let start=null,released=false;
+      const backdrop=e=>{
+        const r=d.getBoundingClientRect();
+        return e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)
+      };
+      const same=e=>start&&start.id===e.pointerId&&Math.hypot(start.x-e.clientX,start.y-e.clientY)<=5;
+      d.addEventListener('pointerdown',e=>{
+        released=false;
+        start=e.isPrimary&&e.button===0&&backdrop(e)?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
+      },true);
+      d.addEventListener('pointermove',e=>{if(!same(e))start=null},true);
+      d.addEventListener('pointercancel',()=>{start=null;released=false},true);
+      d.addEventListener('pointerup',e=>{released=!!same(e)&&backdrop(e);start=null},true);
+      d.addEventListener('click',e=>{
+        if(released&&backdrop(e)&&!$('#of-reviewed')?.checked)d.close();
+        released=false
+      });
       document.body.append(d)
     }
     d.innerHTML=`<div class="of-head"><h2 id="of-title">${title}</h2><button class="iconbtn" aria-label="关闭" data-of="close">${icon('x',19)}</button></div>${content}`;
@@ -430,11 +505,12 @@
       pending={row:copy(current),key:key()};
       modal('核对方案调整',`<p>${esc(shortChanges(current))}</p>
         ${comparison(currentMetrics(),current.metrics,'调整后',true)}
-        <label class="of-review"><input id="of-reviewed" type="checkbox">已核对测试规程、到场安排和各站独立可用的人员与设备</label>
+        <label class="of-review"><input id="of-reviewed" type="checkbox">已核对测试规程、到场安排和各站可用的人员与设备</label>
         <div class="of-actions">${btn('close','保留当前方案')}${btn('apply','确认应用','primary','disabled')}</div>`)
     }catch(err){TF.toast(err.message)}
   }
   function commit(){
+    if(TF.pendingWarning?.())return;
     if(!pending||pending.key!==key()||!$('#of-reviewed')?.checked){TF.toast('条件已有变化，请重新比较');return}
     try{
       const {after}=validated(pending.row),before=copy(raw),prev=resource,previousOpts=copy(opts);
@@ -445,6 +521,7 @@
     }catch(err){TF.toast(err.message)}
   }
   function rollBack(){
+    if(TF.pendingWarning?.())return;
     if(!undo||undo.after!==inputKey||inputKey!==O.inputKey(raw)){undo=null;TF.toast('方案已有后续编辑，无法撤回');return}
     const previous=undo,shared=resource==='shared';undo=null;
     TF.replace({...previous.before,format:raw.format});
@@ -457,7 +534,8 @@
       <h3>等待与在场</h3><p>等待从个人就位或满足离站间隔开始，扣除统一休息。人均累计等待先按人累加各站等待，再按人数取平均。P90 取累计等待从小到大第 ⌈人数 × 0.9⌉ 位。</p>
       <p>在场时间从建议到场算至本人最后测完。峰值在场和峰值等待分别统计同一时刻的最多人数。</p>
       <h3>方案选择</h3><p>先排除超出已设上限的组合，再按优先目标排序。改善不足时保留已达标的原方案。限量搜索仅比较已计算的组合。</p>
-      <p>自动调整保留测试顺序、时长、复位、离站间隔和休息规则。分组轮转允许不同起始站。跨站共用人员或设备时暂停调整。</p>
+      <p>多阶段方案保留各阶段的组织方式。独立轮转与灵活轮转保留组数和换站规则。单独启用同步轮转时，不同组可以从不同站点开始。</p>
+      <p>每个方案按登记的人员和设备重新排程，复位期间仍占用资源。若还有未登记的共享资源，请暂停优化，补全后再核实。</p>
     </div>`)
   }
   function pick(r){
@@ -512,11 +590,19 @@
         if(!pending||pending.key!==key()||blocked()){TF.toast('方案已变化，请重新核对容量');$('#of-modal').close();break}
         const s=pending.row.capacityChanges[0];
         $('#of-modal').close();pending=null;targets={};trialBase=null;
-        const capacityRanges=calc.config.stations.map(t=>({inputIndex:t.inputIndex,max:t.inputIndex===s.inputIndex?s.to:t.cap}));
+        const capacities=capMap(opts);
+        const capacityRanges=calc.config.stations.map(t=>({inputIndex:t.inputIndex,max:Math.max(capacities.get(t.inputIndex)||t.cap,t.inputIndex===s.inputIndex?s.to:t.cap)}));
         TF.go('opt');applyPref({...opts,allowCapacity:true,capacityRanges},true);
         break
       }
       case 'allow':enableCapacity();reveal('#of-range input');break;
+      case 'saveCandidate':{
+        try{
+          const {current,after}=validated(visibleRow());
+          if(TF.saveCandidate(after,shortChanges(current,true)))TF.toast('已另存方案，当前排程保持不变')
+        }catch(err){TF.toast(err.message)}
+        break
+      }
       case 'preview':preview();break;
       case 'close':$('#of-modal').close();break;
       case 'apply':commit();break;

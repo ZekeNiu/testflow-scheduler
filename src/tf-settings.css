@@ -1,0 +1,155 @@
+#mainModal.settings{width:min(850px,calc(100vw - 24px));height:min(716px,94dvh);max-height:94dvh;--pad:26px}
+.settings .mbody,.settings #editorForm{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;padding:0}
+.settings .setTabs{margin:2px var(--pad) 8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.settings .setTabs:before{width:calc((100% - 8px)/4)}
+.settings .setTabs button{height:34px}
+.settings .rotTabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.settings .rotTabs:before{width:calc((100% - 8px)/3)}
+.setScroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding:12px}
+.settingsPage{padding:14px var(--pad) 26px}
+.setBottom{position:relative;box-shadow:0 -1px rgb(var(--shadow-rgb)/.065),0 -4px 18px rgb(var(--shadow-rgb)/.022);padding:16px var(--pad) 20px;background:var(--paper)}
+.setBottom .editfoot{margin:0}
+.setBottom .error{margin:0 0 12px}
+.setBottom #estimate{display:flex;flex-wrap:wrap;gap:3px 20px;align-items:center;font-variant-numeric:tabular-nums;line-height:1.5}
+#estimate span+span{color:var(--muted);font-weight:400}
+#estimate b{font-weight:550}
+.settings h3{font-size:1.025rem;font-weight:550;margin:0}
+.settings input:not([type=checkbox]),.settings select{width:100%;min-width:0}
+.settings :is(.infield,.timepair,.timepair label,.timefield,.setDuration){min-width:0}
+.settings .timepair label{flex:1}
+.settings .timepair label input{padding-inline:8px 29px}
+.settings textarea{font:inherit;display:block;resize:vertical;color:inherit;background:var(--paper);width:100%;border-radius:13px;padding:12px;line-height:1.55;border:1px solid var(--line);margin-bottom:12px}
+.setLine{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.setBlock{margin-top:23px}
+.setCols,.setTimes,.setDetailTimes,.rotSelect,.arriveFields{display:grid;gap:15px}
+.setCols{grid-template-columns:minmax(0,1.2fr) 112px minmax(265px,1.3fr)}
+.setTimes,.setDetailTimes,.arriveFields{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:11px}
+.setDetailTimes,.arriveFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.setDetailTimes{margin:0}
+.settings :is(.setTimes,.setDetailTimes,.arriveFields) .timefield{flex-direction:column;align-items:stretch;gap:7px}
+.rotSelect{margin-top:14px;grid-template-columns:minmax(134px,1fr) 3fr;align-items:end;row-gap:8px}
+.setHint{color:var(--muted);font-size:.92rem;line-height:1.55;margin:9px 0 0;overflow-wrap:anywhere}
+.rotSelect .setHint{grid-column:1/-1;margin:0}
+.miniClock{padding:15px 17px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:20px;background:var(--soft);border-radius:16px}
+.miniClock:empty{display:none}
+.miniClock span,.miniClock b,.setSiteLabel span{display:block}
+.miniClock span,.setSiteLabel span{font-size:.9rem;color:var(--muted)}
+.miniClock b{font-variant-numeric:tabular-nums;font-weight:500;margin-top:4px;overflow-wrap:anywhere}
+.inlineUnit{display:block;position:relative;min-width:0}
+.settings .inlineUnit input[type=number]{padding-right:30px}
+.inlineUnit>span{color:var(--muted);font-size:.89rem;position:absolute;top:50%;right:12px;transform:translateY(-50%);pointer-events:none}
+#crewNote{color:var(--accent);font-weight:500}
+#restSection .restRow{margin-top:12px}
+#manage{flex-wrap:wrap}
+@media(max-width:765px){
+ #mainModal.settings{--pad:17px}
+ .settings .mhead{padding-inline:var(--pad)}
+ .setCols{grid-template-columns:minmax(0,1fr) 90px 258px}
+}
+@media(max-width:676px){
+ #mainModal.settings{width:calc(100vw - 12px);height:96dvh;max-height:96dvh;--pad:14px}
+ .settings .seg:not(.sheetNav) button{padding-inline:3px;font-size:.87rem}
+ .settingsPage{padding-top:10px}
+ .setCols{grid-template-columns:minmax(0,1fr) 96px;gap:12px}
+ .setCols>:last-child{grid-column:1/-1}
+ .setBottom{padding:12px var(--pad) 15px}
+ .setBottom .btn{min-width:0;padding-inline:14px}
+ .setBottom .formActions{gap:6px}
+ .setBottom #estimate{flex-direction:column;align-items:flex-start;font-size:.88rem;gap:0}
+ .setTimes,.setDetailTimes,.arriveFields{grid-template-columns:1fr;gap:10px}
+ .settings :is(.setTimes,.setDetailTimes,.arriveFields) .timefield{flex-direction:row;align-items:center}
+ .settings .timepair{width:52%}
+ .miniClock{grid-template-columns:repeat(3,minmax(0,1fr));padding:13px 12px;gap:11px 6px}
+ .miniClock b{font-size:.94rem}
+ .rotSelect{grid-template-columns:1fr;gap:9px}
+ .rotSelect>label{display:flex;align-items:center;justify-content:space-between}
+ .rotSelect>label input[type=number]{width:53%}
+ .setBlock{margin-top:18px}
+}
+@media(max-width:395px){
+ .settings .setTabs.seg button{font-size:.81rem;padding:0}
+ .settings .modes button{font-size:.875rem}
+ .settings .btn.sm{padding-inline:8px}
+ .settings .setBottom .btn{padding-inline:10px}
+ .setBottom #estimate span+span{font-size:.8rem}
+}
+#estimate .estimateDiff{font-weight:500;color:var(--accent)}
+@media(max-width:740px){
+ .settings .setBottom .estimateDiff{display:none}
+}
+@media(max-width:535px){
+ #quick:has([data-val=resources])>span:last-of-type{display:none}
+ #quick:has([data-val=resources])>[data-val=start]{flex-basis:100%;text-align:left}
+ .setBottom #estimate{overflow-wrap:anywhere}
+}
+@media(max-width:347px){
+ .settings .setTabs.seg button{font-size:.78rem;white-space:normal}
+ .setBottom .editfoot{flex-wrap:wrap}
+ .setBottom .editfoot .formActions{margin-left:auto}
+}
+.setBottom .formActions{margin-left:auto;flex:none}
+.scopeTabs{min-width:194px}
+.settings .modes>div{margin-top:12px}
+.settings .modes button{padding-block:14px}
+.settings .stationForm>.setLine+.setTimes{margin-top:0}
+.settings .stationForm .setLine{margin:5px 0 -10px}
+.settings .stationForm .rotSelect{margin-top:0}
+.settings .stationForm .seg{min-height:41px}
+.subHead,.stationSecondary,.stageHeader,.stageAdd,.stationTitleLine,.flowActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.flowActions,.stageAdd{justify-content:flex-end;gap:6px}
+.stationForm{display:grid;gap:19px;margin-top:18px}
+.stationTitleLine .infield{flex:1}
+.stationTitleLine .togglefield{align-self:end;min-height:41px;padding:0 8px}
+.stationSecondary{margin-top:4px}
+.stationSecondary .btn{padding-inline:6px}
+.editGrid{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.siteEquipment{overflow-wrap:anywhere}
+.stationSet{margin-top:16px}
+.stationSet.phased{margin:16px 0 0;padding:13px 12px 11px;background:var(--soft);border-radius:18px}
+.stageHeader{padding-left:10px;margin-bottom:9px}
+.stageHeader .phaseTitle{display:flex;align-items:baseline;text-align:left;gap:14px;overflow-wrap:anywhere;flex-wrap:wrap;row-gap:3px}
+.phaseTitle strong{font-weight:550}
+.phaseTitle span,.rowLink,.slimLabels,.slimButton.inactive,.phaseLink span{font-size:.92rem;color:var(--muted)}
+.slimGrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,.66fr) minmax(0,.86fr) 56px;gap:12px;align-items:center;text-align:left;width:100%;padding:12px}
+.slimGrid>:last-child{text-align:right}
+.slimLabels{padding-block:8px}
+.slimLabels>span:first-child{padding-left:29px}
+.slimButton{border-radius:12px;min-height:52px;font-size:.96rem}
+.slimButton:hover,.phaseLink:hover{background:var(--soft)}
+.phased .slimButton:hover,.phaseLink:hover,.slimButton:focus-visible{background:var(--raised);box-shadow:var(--shadow)}
+.slimButton:hover .rowLink{color:var(--ink)}
+.slimButton:active:enabled,.phaseLink:active:enabled{transform:scale(.99)}
+.siteText{display:grid;grid-template-columns:22px 1fr;gap:7px;align-items:baseline;overflow-wrap:anywhere}
+.siteText>span{font-size:.9rem;color:var(--muted);text-align:center}
+.siteText>b,.phaseLink b{font-weight:500}
+.stageAdd{margin:8px 5px 3px}
+.phaseLinks{margin:12px 0 10px;padding:5px;background:var(--soft);border-radius:14px}
+.phaseLink{display:grid;width:100%;text-align:left;grid-template-columns:24px 1fr 75px 1fr;gap:6px;border-radius:11px;padding:11px;align-items:center;overflow-wrap:anywhere}
+.phaseLink span:last-child{text-align:right}
+.emptyStage{font-size:.97rem;color:var(--muted);text-align:center;padding:64px 12px;margin-top:16px;background:var(--soft);border-radius:18px}
+.confirmUnify{margin:13px 0;background:var(--soft);padding:14px 16px;border-radius:14px;display:grid;gap:9px}
+#cutHint{margin:0}
+@media(max-width:660px){
+ .scopeTabs{min-width:161px}
+ .slimGrid{grid-template-columns:minmax(0,1fr) minmax(0,.85fr) 59px;column-gap:6px;row-gap:4px;padding-inline:6px}
+ .slimGrid>span:nth-child(2){display:none}
+ .slimGrid .siteText{grid-column:1/3}
+ .slimGrid .rowLink{grid-column:3;grid-row:1}
+ .slimGrid>span:nth-child(3){padding-left:29px}
+ .slimGrid>span:nth-child(4){grid-column:2/-1}
+ .slimGrid>span:nth-child(3),.slimGrid>span:nth-child(4){font-size:.89rem;color:var(--muted)}
+ .slimLabels{display:none}
+ .slimButton{padding-block:10px}
+ .editGrid{grid-template-columns:1fr;gap:12px}
+ .stationForm{gap:15px;margin-top:13px}
+ .stationSet.phased{padding:12px 8px}
+ .stageHeader{padding-left:7px}
+ .phaseLink{grid-template-columns:18px 1fr 54px;gap:3px 5px}
+ .phaseLink span:last-child{grid-column:2/-1;text-align:left}
+ .phaseLink span:nth-child(3){text-align:right}
+ .stationForm .timepair{width:57%}
+ .subHead{flex-wrap:wrap;gap:6px}
+ .subHead .flowActions{gap:0}
+ .subHead .flowActions .btn.sm{padding-inline:9px}
+}
+@media(max-width:350px){.settings .modes button{white-space:normal;font-size:.82rem}.slimGrid>span:nth-child(3){padding-left:16px}}

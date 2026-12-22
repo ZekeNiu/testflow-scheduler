@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f6f6f7">
 <meta name="description" content="为多站点体能测试安排工位、排程和到场波次，比较总时长与等待时间。">
-<meta name="testflow-release" content="studio-2.0">
+<meta name="testflow-release" content="studio-3.0">
 <title>TestFlow · 测试排程</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23242426'/%3E%3Cpath d='M7 10h22M10 17h15M14 24h7' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <!--STYLES-->
@@ -16,11 +16,12 @@
 <div class="topActions" id="topActions"></div>
 </div></header>
 <main id="main" class="frame" tabindex="-1">
+ <section id="welcome" hidden></section>
  <section id="home-page">
  <section class="card planSummary" aria-label="方案概览">
   <div class="pagebar">
    <div class="planTitle"><button id="planName" data-ui="rename" title="修改方案名称"></button><div id="quick"></div></div>
-   <button class="btn raised" type="button" data-ui="config" data-val="global">排程设置</button>
+   <div id="planActions"><button class="btn ghost" type="button" data-ui="archive">保存方案</button><button class="btn raised" type="button" data-ui="config" data-val="global">排程设置</button></div>
   </div>
   <div id="invalid" role="alert" hidden></div>
   <div class="stats" id="values"></div>

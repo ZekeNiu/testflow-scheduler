@@ -44,23 +44,64 @@
     return {actual:r.actual,coverageDuration:r.coverageDuration??r.actual,meanWait:r.meanWait,peak:r.peakWaiting,maxWait:Math.max(0,...r.stationStats.map(s=>s.maxWait)),arrivals:r.arrivalWaveCount??new Set(r.arrivalPlan.map(b=>Math.round(b.report*1000))).size,maxPersonWait:waits.at(-1)||0,p90Wait:waits[Math.max(0,Math.ceil(waits.length*.9)-1)]||0,meanOnsite:people.size?sum/people.size:0,peakOnsite};
   }
   function violations(m,o){return Object.entries(limits).filter(([k,v])=>o[k]!==null&&m[v]>o[k]+EPS).map(([k])=>k);}
+  function fixedRoute(raw){
+    const first=raw.phases?.[0]||raw;
+    return raw.phases?.length>1||(first.mode==='分组轮转'&&['independent','flex'].includes(first.rotation));
+  }
+  // Staff and a named shared resource limit simultaneous services, not batch size.
+  function laneLimit(raw,index){
+    const station=raw.stations[index];
+    if(station.kind==='batch')return 500;
+    const staff=Number(station.staff===''?1:station.staff??1);
+    if(String(station.equipment||'').trim())return 1;
+    return Number(raw.staffCount)>0&&staff>0?Math.floor(raw.staffCount/staff):500;
+  }
+  function remapRanges(raw,sites,history){
+    return sites.map(({inputIndex,cap,kind})=>{
+      const id=raw.stations[inputIndex].id;
+      const prev=id&&history.get(id);
+      const valid=prev&&prev.kind===kind&&Number.isInteger(prev.max)&&prev.max>0&&prev.max<=500;
+      return {inputIndex,max:valid?Math.max(cap,prev.max):cap};
+    });
+  }
   function apply(raw,row){
-    const result=structuredClone(raw);Object.assign(result,row.patch);
+    if(row.inputKey&&row.inputKey!==inputKey(raw))throw new Error('方案已变化，请重新试算。');
+    const result=structuredClone(raw),patch=row.patch;
+    if(patch.arrivalMode!=null)result.arrivalMode=patch.arrivalMode;
+    if(!fixedRoute(raw)){
+      const route=result.phases?.[0]||result;
+      if(patch.mode!=null){
+        if(route.mode!==patch.mode&&patch.mode==='分组轮转'&&route.rotation)route.rotation='sync';
+        route.mode=patch.mode;
+      }
+      const original=raw.phases?.[0]||raw;
+      const automatic=original.mode==='分组轮转'&&patch.mode===original.mode&&(original.groups==null||original.groups==='');
+      if(patch.groups!=null&&!(automatic&&Number(patch.groups)===Math.min(Number(raw.n),raw.stations.filter(s=>s.enabled!==false).length)))route.groups=patch.groups;
+      if(route!==result){
+        result.mode=route.mode;result.groups=route.groups;result.rotation=route.rotation||'sync';
+      }
+    }
     for(const s of row.capacityChanges||[]){if(!result.stations[s.inputIndex])throw new Error('站点已变化，请重新试算。');result.stations[s.inputIndex].cap=s.to;}
     return result;
   }
-  function rangeSites(c,o){
+  function rangeSites(c,o,raw){
     if(!o.allowCapacity)return [];
     const byIndex=new Map(c.stations.map(s=>[s.inputIndex,s]));
-    return o.capacityRanges.map(r=>{const s=byIndex.get(r.inputIndex);if(!s)throw new Error('容量范围对应的站点已变化，请重新设置。');if(r.max<s.cap)throw new Error('可用容量上限不能低于当前容量；减少容量请使用手动试算。');return {...r,from:s.cap,name:s.name,kind:s.kind};}).filter(r=>r.max>r.from);
+    return o.capacityRanges.map(r=>{
+      const s=byIndex.get(r.inputIndex);
+      if(!s)throw new Error('容量范围对应的站点已变化，请重新设置。');
+      if(r.max<s.cap)throw new Error('可用容量上限不能低于当前容量；减少容量请使用手动试算。');
+      return {...r,max:Math.min(r.max,c.n,laneLimit(raw,r.inputIndex)),from:s.cap,name:s.name,kind:s.kind};
+    }).filter(r=>r.max>r.from);
   }
   function enumerate(raw,value={}){
     const o=options(value),checked=E.validate(raw);
     if(!checked.config)throw new Error('请先修正方案设置中的无效参数。');
     const c=checked.config,organizations=[],orgSeen=new Set(),notes=[],rotation=c.mode==='分组轮转',rest=c.breaks.length>0;
-    const modes=[c.mode];
-    if(o.allowModes&&(!rotation||o.allowRotation)&&!(rotation&&rest))modes.push('个人流水线','全员逐站完成');
-    if(o.allowRotation&&(!rest||rotation))modes.push('分组轮转');
+    const modes=[c.mode],locked=fixedRoute(raw);
+    if(locked)notes.push('保留各阶段的顺序、组织方式、分组和轮转规则。');
+    if(!locked&&o.allowModes&&(!rotation||o.allowRotation)&&!(rotation&&rest))modes.push('个人流水线','全员逐站完成');
+    if(!locked&&o.allowRotation&&(!rest||rotation))modes.push('分组轮转');
     if(rest)notes.push('已有整体休息：不跨越按轮次与按站点顺序休息的模式边界，以保留休息位置的含义。');
     if(!o.allowRotation)notes.push('未允许改变起始测试站点：不新增分组轮转，也不搜索其他轮转组数。');
     const arrivals=o.allowArrival?[...new Set([c.arrivalMode,'all','auto'])]:[c.arrivalMode];
@@ -70,8 +111,8 @@
       organizations.push({patch:{mode,groups:mode==='分组轮转'?groups:raw.groups,arrivalMode},changes,key});
     }
     org(c.mode,c.groups,c.arrivalMode);
-    for(const mode of new Set(modes))for(const g of mode==='分组轮转'&&o.allowRotation?Array.from({length:Math.min(c.n,c.stations.length)},(_,i)=>i+1):[c.groups])for(const a of arrivals)org(mode,g,a);
-    const sites=rangeSites(c,o),kMax=Math.min(o.maxChanged??sites.length,sites.length);
+    for(const mode of new Set(modes))for(const g of !locked&&mode==='分组轮转'&&o.allowRotation?Array.from({length:Math.min(c.n,c.stations.length)},(_,i)=>i+1):[c.groups])for(const a of arrivals)org(mode,g,a);
+    const sites=rangeSites(c,o,raw),kMax=Math.min(o.maxChanged??sites.length,sites.length);
     const dp=Array(kMax+1).fill(0);dp[0]=1;
     for(const s of sites)for(let k=kMax;k>0;k--)dp[k]=Math.min(MAX,dp[k]+dp[k-1]*(s.max-s.from));
     const total=Math.min(MAX,dp.reduce((a,b)=>Math.min(MAX,a+b),0)*organizations.length),plans=[],seen=new Set();
@@ -101,7 +142,7 @@
     }
     for(let k=1;k<=kMax&&plans.length<o.maxCandidates;k++)visit(0,k,[]);
     if(total>plans.length)notes.push('组合数量超过本次比较上限；先比较现有容量及联合增配探测，再在剩余范围继续比较。未覆盖的组合仍可能更好。');
-    if(o.allowCapacity&&!sites.length)notes.push('各站可用容量上限与当前值相同，本次未增加容量候选。可按实际资源提高相应站点的上限。');
+    if(o.allowCapacity&&!sites.length)notes.push('在当前人员、设备和容量上限下，没有可增配的站点。');
     return {plans,notes,options:o,signature:JSON.stringify(c),inputKey:inputKey(raw),total,exhaustive:plans.length===total};
   }
   function compare(a,b,o){for(const k of goals[o.goal]){const d=a.metrics[k]-b.metrics[k];if(Math.abs(d)>EPS)return d;}return a.changes-b.changes||a.id-b.id;}
@@ -146,7 +187,7 @@
     for(const t of targets){const s=byIndex.get(t.inputIndex);if(!s||seen.has(t.inputIndex)||!Number.isInteger(t.to)||t.to<1||t.to>500)throw new Error('试算人数上限需为 1 至 500 的整数，且站点不得重复。');seen.add(t.inputIndex);
       if(t.to!==s.cap){if(!o.allowCapacity)throw new Error('请先允许容量调整，并填写实际可用上限。');if(t.to>(range.get(t.inputIndex)??s.cap))throw new Error('“'+s.name+'”的试算值超过已填写的可用容量上限。');p.capacityChanges.push({inputIndex:s.inputIndex,name:s.name,kind:s.kind,from:s.cap,to:t.to});}}
     if(o.maxChanged!==null&&p.capacityChanges.length>o.maxChanged)throw new Error('试算调整的站点数超过已设上限。');
-    p.changes=p.capacityChanges.length+Number(p.patch.mode!==raw.mode)+Number(p.patch.arrivalMode!==(raw.arrivalMode??'all'))+Number(p.patch.mode==='分组轮转'&&Number(p.patch.groups)!==checked.config.groups);
+    p.changes=p.capacityChanges.length+Number(p.patch.mode!==checked.config.mode)+Number(p.patch.arrivalMode!==checked.config.arrivalMode)+Number(p.patch.mode==='分组轮转'&&Number(p.patch.groups)!==checked.config.groups);
     p.current=p.changes===0;return evaluate(raw,p,o,checked);
   }
   function stress(raw,row,percent,value={},arrivalPolicy='replan'){
@@ -167,6 +208,6 @@
     const key=goals[o.goal][0],best=validReport?report.best:null,organization=best&&significant(m[key],best.metrics[key],o,key==='peak')?best:null;
     return {active:!accepted&&(breaches.length>0||findings.length>0||!!organization),accepted,hasLimits,breaches,findings,organization,validReport,metrics:m};
   }
-  const api={defaults,goals,limits,options,signature,inputKey,snapshot,metrics,violations,enumerate,evaluate,compare,finish,search,searchAsync,significant,assess,apply,manual,stress};root.TestFlowOptimizer=api;
+  const api={defaults,goals,limits,options,signature,inputKey,snapshot,metrics,violations,enumerate,evaluate,compare,finish,search,searchAsync,significant,assess,apply,manual,stress,fixedRoute,laneLimit,remapRanges};root.TestFlowOptimizer=api;
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);

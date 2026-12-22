@@ -3,6 +3,7 @@ Replaces obsolete separate-tab expectations, while preserving their coverage.
 """
 import copy, json, os, traceback, zipfile
 from pathlib import Path
+from browser_fixtures import bundled_plan_html, seed_existing_plan
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[1]
 HTML=(ROOT/'index.html').read_text(encoding='utf-8')
@@ -13,7 +14,9 @@ def check(name):
     checks.append(name);print('PASS: '+name,flush=True)
 def attach(browser,width=1440,worker=True,storage=True):
     context=browser.new_context(viewport={'width':width,'height':1000},reduced_motion='reduce',accept_downloads=True)
-    context.route('**/*',lambda route:route.fulfill(status=200,content_type='text/html; charset=utf-8',body=HTML))
+    html=HTML if storage else bundled_plan_html(HTML)
+    context.route('**/*',lambda route:route.fulfill(status=200,content_type='text/html; charset=utf-8',body=html))
+    if storage:seed_existing_plan(context)
     if not worker:context.add_init_script('window.Worker=undefined')
     if not storage:context.add_init_script("Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new Error('storage unavailable fixture')}})")
     page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto('http://testflow.test/');pages.append(page)
@@ -115,7 +118,7 @@ def assert_no_overflow(page):
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),page.evaluate('({width:innerWidth,scroll:document.documentElement.scrollWidth})')
 
 with sync_playwright() as pw:
-    executable=os.environ.get('TESTFLOW_CHROMIUM') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None)
+    executable=os.environ.get('TESTFLOW_CHROMIUM') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').is_file() and Path('/usr/lib/chromium/chromium').is_file() else None)
     browser=pw.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox'])
     try:
         page=attach(browser);initial=saved(page)
@@ -154,7 +157,7 @@ with sync_playwright() as pw:
         nav(page,'home');expect(page.locator('.operations-table th')).to_have_count(9)
         nav(page,'opt');page.locator('#opt-page [data-of=undo]').click();assert saved(page)==initial
         check('Preview cancellation, explicit protocol confirmation, application consistency, cross-view undo')
-        joint=dict(initial,n=20,mode='分组轮转',groups=2,arrivalMode='all',arrivalLead=0,prep=0,close=0,buffer=0,breaks=[],stations=[dict(initial['stations'][0],name='A',cap=1,duration=120,reset=0,gap=0),dict(initial['stations'][0],name='B',cap=1,duration=120,reset=0,gap=0)])
+        joint=dict(initial,n=20,mode='分组轮转',groups=2,arrivalMode='all',arrivalLead=0,prep=0,close=0,buffer=0,breaks=[],stations=[dict(initial['stations'][0],id='joint-A',name='A',cap=1,duration=120,reset=0,gap=0),dict(initial['stations'][0],id='joint-B',name='B',cap=1,duration=120,reset=0,gap=0)])
         import_plan(page,joint)
         for k in ['allowModes','allowRotation','allowArrival']:option(page,k,False)
         option(page,'allowCapacity',True)
@@ -208,10 +211,18 @@ with sync_playwright() as pw:
         num(page,'minSeconds',60);expect(page.locator('#of-trial')).to_be_enabled()
         check('Bounded-search honesty and persistent invalid preference drafts')
         generate(page,4);people(page,21);nav(page,'opt')
-        expect(page.locator('[data-of=preview]')).to_have_count(0)
+        expect(number(page,'cap0')).to_have_value('2')
+        expect(number(page,'cap1')).to_have_value('2')
+        generate(page,4)
+        assert saved(page)['n']==21
+        expect(page.locator('#of-output .of-table tbody tr').first).to_contain_text('44 分')
+        replacement=copy.deepcopy(joint)
+        for index,site in enumerate(replacement['stations']):site['id']=f'other-{index}'
+        import_plan(page,replacement);generate(page,1)
         expect(number(page,'cap0')).to_have_value('1')
-        generate(page,1)
-        check('Actual plan edits invalidate results and reset index-scoped resource bounds')
+        expect(number(page,'cap1')).to_have_value('1')
+        expect(page.locator('[data-of=preview]')).to_have_count(0)
+        check('Editing headcount recalculates with retained station limits, replacing stations resets them')
         import_plan(page,joint);cap(page,0,2);cap(page,1,2);generate(page,4);confirm(page)
         people(page,21);expect(page.locator('[data-of=undo]')).to_have_count(0)
         check('Undo cannot overwrite subsequent actual plan edits')
@@ -231,9 +242,9 @@ with sync_playwright() as pw:
         import_plan(page,initial)
         for k in ['allowModes','allowRotation','allowArrival']:option(page,k,True)
         rest=dict(initial,breaks=[{'name':'统一休息','enabled':True,'afterStage':2,'duration':300}]);import_plan(page,rest);generate(page,4)
-        expect(page.locator('#of-output')).to_contain_text('已保留整体休息的位置')
+        expect(page.locator('#of-output')).to_contain_text('已保留统一休息的位置和时长')
         check('Overall-rest semantics remain protected across organizational alternatives')
-        large=dict(initial,n=500,stations=[dict(initial['stations'][0],name='站点'+str(i),duration=30+i,cap=5) for i in range(20)])
+        large=dict(initial,n=500,stations=[dict(initial['stations'][0],id='large-'+str(i),name='站点'+str(i),duration=30+i,cap=5) for i in range(20)])
         import_plan(page,large);page.locator('[data-of=pause]').click()
         expect(page.locator('#of-progress')).to_contain_text('已暂停分析')
         page.wait_for_timeout(500)
@@ -292,7 +303,7 @@ with sync_playwright() as pw:
         people(extra,extra_initial['n']);expect(extra.locator('#advice')).to_be_visible()
         check('Keyboard dismissal survives view preferences and invalid repair, while valid changes reset it')
         hostile=copy.deepcopy(joint);hostile.update(mode='个人流水线',groups='',n=4)
-        hostile['stations']=[dict(joint['stations'][0],name='停用站',enabled=False),dict(joint['stations'][0],name='同名站点'),dict(joint['stations'][0],name='<img src=x onerror=window.pwned=1>')]
+        hostile['stations']=[dict(joint['stations'][0],name='停用站',enabled=False),dict(joint['stations'][0],id='target-B',name='同名站点'),dict(joint['stations'][0],id='target-C',name='<img src=x onerror=window.pwned=1>')]
         import_plan(extra,hostile);option(extra,'allowCapacity',True)
         expect(number(extra,'cap0')).to_have_count(0)
         cap(extra,2,2);target(extra,2,2);manual(extra)
@@ -319,6 +330,7 @@ with sync_playwright() as pw:
             launch={'executable_path':executable,'headless':True,'args':['--no-sandbox'],'viewport':{'width':1440,'height':1000},'reduced_motion':'reduce'}
             context=pw.chromium.launch_persistent_context(profile,**launch)
             context.route('**/*',lambda route:route.fulfill(status=200,content_type='text/html; charset=utf-8',body=HTML))
+            seed_existing_plan(context)
             disk=context.new_page();disk.goto('http://testflow.test/');disk_initial=saved(disk)
             select_metric(disk);disk.locator('[data-of=hide]').click()
             nav(disk,'opt');num(disk,'meanLimit',10);context.close()
