@@ -180,8 +180,7 @@
     }
   });
   const progressText=()=>state.total?`已比较 ${state.done} / ${state.total} 个方案`:'正在比较方案…';
-  function shortChanges(row,brief=false){
-    if(!row)return '';
+  function changeList(row,brief){
     const c=calc.config,p=row.patch,list=[];
     if(p.mode!==c.mode||(p.mode==='分组轮转'&&Number(p.groups)!==c.groups))list.push(p.mode==='分组轮转'?`改为 ${p.groups} 组轮转`:'改为'+p.mode);
     if(p.arrivalMode!==c.arrivalMode)list.push(p.arrivalMode==='auto'?'分批到场':'集中到场');
@@ -189,7 +188,18 @@
       const suffix=s.kind==='batch'?`每批 ${s.to} 人`:`${s.to} 个工位`;
       list.push(brief?`${s.name}改为${suffix}`:`${s.name}${siteLabel(s)}由 ${s.from} 调为 ${s.to}`)
     }
+    return list
+  }
+  function shortChanges(row,brief=false){
+    if(!row)return '';
+    const list=changeList(row,brief);
     return list.length?(brief&&list.length>1?list[0]+`等 ${list.length} 项调整`:list.join('，')):'沿用当前安排'
+  }
+  function adviceChange(row){
+    const list=changeList(row,true),count=row.capacityChanges.length;
+    if(count>1)list.splice(-count,count,`调整 ${count} 个站点的容量`);
+    if(list.length===1&&['分批到场','集中到场'].includes(list[0]))return '改为'+list[0];
+    return list.join('，')
   }
   function headline(row,secondary=false){
     const before=currentMetrics(),k=O.goals[opts.goal][0];
@@ -200,28 +210,29 @@
   }
   function advice(){
     const el=$('#advice');if(!el)return;
-    let title='',desc='',action='查看详情',a='details';
+    let lead='',result='',action='查看详情',a='details';
     if(calc?.result&&dismissed!==signature){
-      if(resource==='shared'){title='已暂停优化';desc='站点间存在共享资源，尚未登记';action='核对资源'}
-      else if(profileError){title='请核对优化条件';action='修改条件'}
-      else if(state.status==='error'){title='方案分析未完成';action='重新分析';a='rerun'}
-      else if(state.status==='paused'){title='方案分析已暂停';action='继续分析';a='rerun'}
+      if(resource==='shared'){lead='有共享资源尚未登记';result='已暂停优化';action='核对资源'}
+      else if(profileError){result='请核对优化条件';action='修改条件'}
+      else if(state.status==='error'){result='方案分析未完成';action='重新分析';a='rerun'}
+      else if(state.status==='paused'){result='方案分析已暂停';action='继续分析';a='rerun'}
       else if(report?.finished){
         const r=report.recommendation,b=report.current?.violations||[];
         const other=r?.current?report.secondaryAlternative:null;
-        if(b.length){title=limitNames(b)+'超出上限';desc=!report.best?'暂未找到达标方案':'有可用调整'}
+        if(b.length){lead=limitNames(b)+'超出上限';result=!report.best?'暂未找到达标方案':'已找到达标方案'}
         else if(r&&!r.current||other){
           const row=other||r;
-          title=headline(row,!!other);desc=shortChanges(row,true);a=other?'secondary':'details';action='对比方案';
+          lead=adviceChange(row);result=headline(row,!!other);a=other?'secondary':'details';action='对比方案';
         }else if(report.probe){
           const s=report.probe.capacityChanges[0];
-          title=headline(report.probe);desc=`${s.name}${s.kind==='batch'?'每批多测 1 人':'增设 1 个工位'}`;action='核对容量';a='inspect'
+          lead=`若 ${s.name}${s.kind==='batch'?'每批多测 1 人':'增设 1 个工位'}`;result=headline(report.probe);action='核对容量';a='inspect'
         }
       }
-      if(undo&&undo.after===inputKey&&resource!=='shared'&&!profileError){title='已应用调整';desc='排程与到场安排已更新';a='undo';action='撤回'}
+      if(undo&&undo.after===inputKey&&resource!=='shared'&&!profileError){lead='';result='已应用调整';a='undo';action='撤回'}
     }
-    el.hidden=!title;
-    el.innerHTML=title?`<div class="of-advice ${a==='inspect'?'of-probe':''}"><span><strong>${esc(title)}</strong>${desc?'<span>'+esc(desc)+'</span>':''}</span>${btn(a,action,'sm ghost')}<button class="iconbtn" type="button" data-of="hide" aria-label="关闭方案建议">${icon('x',16)}</button></div>`:''
+    el.hidden=!result;
+    const gain=esc(result.replace(' 时',' 小时')).replace(/\d+(?:\.\d+)? (?:小时|分|秒|人)/g,'<span>$&</span>');
+    el.innerHTML=result?`<div class="of-advice"><span class="of-message">${lead?'<span>'+esc(lead)+'，</span>':''}<strong>${gain}</strong></span>${btn(a,action,'sm ghost')}<button class="iconbtn" type="button" data-of="hide" aria-label="关闭方案建议">${icon('x',16)}</button></div>`:''
   }
 
 

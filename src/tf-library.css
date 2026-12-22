@@ -1,5 +1,5 @@
 .top:has(#globalNav[hidden]){grid-template-columns:1fr auto}
-#topActions .btn.raised{margin-left:9px}
+#topActions .btn.primary{margin-left:6px}
 #topActions:has([data-ui=blank]){gap:4px}
 #planActions,.startActions,.libTools,.libEntry,.resumeLine,.openPlan{display:flex;align-items:center}
 #planActions{gap:8px}
@@ -77,4 +77,35 @@
  .pagebar #quick{grid-column:1/-1}
  #planActions{grid-row:3;justify-content:flex-end;grid-column:1/-1}
  .startCard{padding-inline:16px}
+}
+
+
+/* The current schedule and its saved version can be exported independently. */
+.myPlans .libTools{padding:0 3px 2px}
+.myPlans h3{margin:18px 0 5px 4px;font-size:1rem;font-weight:550}
+.myPlans .libEntry{border-radius:15px;padding:4px 6px;gap:8px}
+.myPlans .isCurrent{background:var(--soft)}
+.myPlans .openPlan{min-width:0;align-items:center}
+.myPlans .openPlan>span{min-width:0;display:grid;gap:3px}
+.myPlans .openPlan strong{line-height:1.45}
+.myPlans .isCurrent button.openPlan:hover{background:var(--raised)}
+.entryTools{display:flex;align-items:center;gap:2px;flex:none}
+.entryTools .btn.sm{padding-inline:10px}
+.entryTools [data-ui=removeArchive]{color:var(--muted)}
+#savePlanForm .saveModes{margin-bottom:20px}
+#savePlanForm .saveModes button{height:35px}
+#saveInfo{margin-top:10px;color:var(--muted);overflow-wrap:anywhere}
+#exportPane .filelist{margin-top:10px}
+@media(max-width:625px){
+ .myPlans .libEntry{gap:4px;padding:5px 3px}
+ .openPlan{padding:10px 6px}
+ .openPlan time,.openPlan span span{font-size:.875rem}
+ .entryTools .btn.sm{padding-inline:8px}
+ .myPlans .libTools{font-size:.9rem}
+}
+@media(max-width:450px){
+ .myPlans .libEntry{display:grid;grid-template-columns:minmax(0,1fr);padding:10px}
+ .myPlans .openPlan{padding:2px 4px}
+ .myPlans .entryTools{justify-content:flex-end}
+ .myPlans .libTools{gap:8px}
 }

@@ -81,7 +81,7 @@ function top(){
  if(tools.dataset.active!==String(hasPlan)){
   tools.dataset.active=String(hasPlan);
   tools.innerHTML=btn('theme','主题','','btn ghost','aria-haspopup="true"')+btn('library','我的方案','','btn ghost')+
-   (hasPlan?btn('blank','新建方案','','btn raised')+btn('export','导出','','btn primary'):'')
+   (hasPlan?btn('blank','新建方案','','btn primary'):'')
  }
 }
 function go(page){
@@ -90,7 +90,7 @@ function go(page){
  if(compact&&page!=='home'){compact=false;document.body.classList.remove('focusChart');focusChart(false)}
  current=page;hide();top();
  for(const k in navs)$('#'+k+'-page').hidden=page!==k;
- if(page==='home')chart();
+ if(page==='home'){fitMetrics();chart()}
  scrollTo(0,0);
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#'+page+'-page').animate([{opacity:.35,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:195,easing:'cubic-bezier(.2,.7,.25,1)'});
 }
@@ -104,6 +104,26 @@ function setupBar(){
 }
 const shortLabels={actual:'总时长',reserved:'建议预留',meanWait:'人均等待',peakWaiting:'峰值等待人数',people:'测试人数',stations:'测试站点',finish:'预计结束',maxWait:'最长单站等待',arrivals:'到场波次',maxWork:'最长站点用时',coverageDuration:'场地覆盖时长',earliestArrival:'最早到场'};
 const statHelp={actual:'从开场到收尾结束，含准备、整体休息和收尾',reserved:'总时长加机动预留',meanWait:'逐人合计各站等待，再除以总人数，已扣除整体休息',peakWaiting:'同一时刻全场正在等待的最多人数',finish:'收尾结束的时刻，不含机动预留',coverageDuration:'开场与最早到场中较早者至收尾结束的时长'};
+// Measure all four values at the same nominal size. Reserve the full width of
+// the units, then fit the digits together. Never split a number from its unit.
+function fitMetrics(){
+ const grid=$('#values');
+ if(!grid.offsetWidth||!grid.children.length)return;
+ grid.style.removeProperty('--digit-size');
+ const values=$$('.statNum',grid);
+ const size=parseFloat(getComputedStyle(values[0]).fontSize);
+ let fit=size;
+ for(const node of values){
+  const parts=[...node.children],gap=parseFloat(getComputedStyle(node).columnGap)||0;
+  const natural=parts.reduce((sum,el)=>sum+el.getBoundingClientRect().width,0)+gap*Math.max(0,parts.length-1);
+  const space=node.getBoundingClientRect().width;
+  if(natural>space){
+   const digits=$$('b',node).reduce((sum,b)=>sum+b.getBoundingClientRect().width,0);
+   if(digits)fit=Math.min(fit,size*(1-(natural-space+1)/digits))
+  }
+ }
+ if(fit<size)grid.style.setProperty('--digit-size',Math.max(size*.74,Math.floor(fit*2)/2)+'px')
+}
 function metrics(){
  let r=checked.result,c=checked.config;
  if(!r){$('#values').innerHTML='';return}
@@ -112,11 +132,12 @@ function metrics(){
  let cols=metricCards.map((k,i)=>{
   let x=data[k],isTime=['finish','earliestArrival'].includes(k),hasClock=c.startMs!==null,unit=({peakWaiting:'人',stations:'站',people:'人',arrivals:'次'})[k],vv=unit?x+' '+unit:isTime?clock(x):duration(round(x));
   let dd=vv.split(' '),day=isTime&&dd.length===2?dd[0].split('/').slice(-2).join('/')+' ':''; if(day)vv=dd[1];
-  let big=isTime?esc(vv):vv.replace(/([\d.]+) (时|分|秒|人|站|次)/g,'<b>$1</b><small>$2</small>');
+  const big=isTime?`<b>${esc(vv)}</b>`:vv.replace(/([\d.]+) (时|分|秒|人|站|次)/g,'<span><b>$1</b><small>$2</small></span>');
   let label=(day||'')+(!hasClock&&k==='finish'?'结束用时':shortLabels[k]);
-  return btn('metric',`<span class="statLabel">${label}</span><span class="statNum ${(vv.length>11||(isTime&&vv.length>9))?'long':''}" title="${esc(isTime?clock(x,true):unit?vv:duration(round(x)))}">${big}</span>`,i,'kpi',`aria-label="更换指标，${label}，${vv}" title="${statHelp[k]||METRIC_LABELS[k]} · 点击更换指标"`)
+  return btn('metric',`<span class="statLabel">${label}</span><span class="statNum" title="${esc(isTime?clock(x,true):unit?vv:duration(round(x)))}">${big}</span>`,i,'kpi',`aria-label="更换指标，${label}，${vv}" title="${statHelp[k]||METRIC_LABELS[k]} · 点击更换指标"`)
  });
  $('#values').innerHTML=cols.join('');
+ fitMetrics();
  if(prev.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$$('.statNum').forEach((el,i)=>{if(prev[i]!==el.textContent)el.animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:230,easing:'cubic-bezier(.18,.72,.34,1)'})})
 }
 function stationDuration(s){
@@ -127,7 +148,7 @@ function stationDuration(s){
 function stationList(){
  const n=state.stations.length;
  const mobileOpen=$('#board').classList.contains('editingCaps');
- $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+btn('sort','站点与阶段','','btn ghost sm')+btn('config',state.breaks.length?'整体休息 · '+state.breaks.filter(x=>x.enabled!==false).length+' 段':'整体休息','break','btn ghost sm')+historyBtns();
+ $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+historyBtns();
  $('#station-editor').innerHTML=`<div class="rowtop stationCols"><span>测试站点</span><span>耗时</span><span>工位 / 批量</span></div>
  <div class="stations">${state.stations.map((s,i)=>{
  let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name);

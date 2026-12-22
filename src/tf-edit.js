@@ -137,7 +137,6 @@ function focusForm(name){
  t.closest('.setRow')?.scrollIntoView({block:'nearest'})
 }
 function station(i){config('sites',i)}
-function sortDialog(){config('sites')}
 function openSetup(){
  const e=editing;
  modal(e.fresh?'新建方案':e.changed?'继续编辑排程':'排程设置',`<form id="editorForm" novalidate><div class="setTabs seg">${tabs.map(([t,label])=>dp('tab',label,t,selected(t,e.tab))).join('')}</div>
@@ -563,7 +562,7 @@ function changeSites(fn){
 }
 function reorder(i,j){
  if(i<0||j<0||i===j||j>=state.stations.length)return;
- if(phaseAt(state,i)!==phaseAt(state,j)){toast('跨阶段移动请打开“站点与阶段”');return}
+ if(phaseAt(state,i)!==phaseAt(state,j)){toast('跨阶段移动请在“排程设置”中打开“站点与阶段”');return}
  return changeSites(s=>s.splice(j,0,s.splice(i,1)[0]))
 }
 root.addEventListener('click',e=>{

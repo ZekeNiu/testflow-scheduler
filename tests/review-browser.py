@@ -115,7 +115,7 @@ def summary_metric(page, label):
 
 
 def download_json(page):
-    page.locator('[data-ui="export"]').click()
+    open_export(page)
     with page.expect_download() as pending:
         page.locator('[data-ui="json"]').click()
     return json.loads(Path(pending.value.path()).read_text(encoding='utf-8'))
@@ -125,6 +125,16 @@ def open_settings(page):
     navigate(page, 'home')
     page.locator('[data-ui="config"][data-val="global"]').click()
     expect(page.locator('#editorForm')).to_be_visible()
+
+
+def open_sites(page):
+    page.locator('[data-ui="config"][data-val="global"]').click()
+    page.locator('[data-draft="tab"][data-pos="sites"]').click()
+
+
+def open_export(page):
+    page.locator('#topActions [data-ui="library"]').click()
+    page.locator('#mainModal [data-ui="export"][data-val="current"]').click()
 
 
 def apply_settings(page):
@@ -184,6 +194,7 @@ def main():
             except Exception as error:
                 failures.append(dict(name=name, error=str(error), traceback=traceback.format_exc()))
                 print('FAIL: ' + name + ': ' + str(error), flush=True)
+                traceback.print_exc()
 
         def empty_workbench():
             page = attach()
@@ -251,6 +262,8 @@ def main():
             modal.locator('[data-ui="applyEdit"]').click()
             page.locator('[data-ui="archive"]').click()
             modal.locator('[data-ui="saveAs"]').click()
+            expect(modal.locator('#archiveName')).to_have_value('现场联测 副本')
+            modal.locator('[data-ui="saveArchive"]').click()
             assert [p['n'] for p in saved_copies()] == [4,3]
             assert [p['title'] for p in saved_copies()] == ['现场联测 副本','现场联测']
             page.locator('[data-ui="library"]').click()
@@ -291,7 +304,7 @@ def main():
             assert saved(page)['stations'] == [b, c, a] and saved(page)['breaks'][0]['afterStage'] == 3
             page.locator('[data-ui="undoEdit"]').click()
             assert saved(page) == before
-            page.locator('[data-ui="sort"]').click()
+            open_sites(page)
             rows = page.locator('.stationSet .slimButton')
             for cancel in ('escape', 'outside'):
                 drag_row(page, rows, 0, 2, abort=cancel)
@@ -307,7 +320,7 @@ def main():
             expect(rows.locator('.siteText b')).to_have_text(['丙', '甲', '乙'])
             assert saved(page) == before
             page.reload()
-            page.locator('[data-ui="sort"]').click()
+            open_sites(page)
             expect(rows.locator('.siteText b')).to_have_text(['丙', '甲', '乙'])
             apply_settings(page)
             assert saved(page)['stations'] == [c, a, b] and saved(page)['breaks'][0]['afterStage'] == 2
@@ -318,7 +331,7 @@ def main():
                         dict(name='复测', count=2, mode='分组轮转', groups=2, rotation='sync')],
                 breaks=[dict(name='乙后', afterStage=2, duration=15), dict(name='轮转后', afterStage=4, duration=60)]))
             rows = page.locator('.stationSet .slimButton')
-            page.locator('[data-ui="sort"]').click()
+            open_sites(page)
             drag_row(page, rows, 2, 0, .25)  # Two fixed groups require both sites.
             expect(page.locator('#editError')).to_be_visible()
             expect(rows.locator('.siteText b')).to_have_text(list('甲乙丙丁'))
@@ -328,7 +341,7 @@ def main():
             after = saved(page)
             assert [p['count'] for p in after['phases']] == [1, 3]
             assert [b['afterStage'] for b in after['breaks']] == [1, 4]
-            page.locator('[data-ui="sort"]').click()
+            open_sites(page)
             drag_row(page, rows, 0, 3, .75)  # Do not empty the first phase.
             expect(page.locator('#editError')).to_be_visible()
             expect(rows.locator('.siteText b')).to_have_text(list('乙丙甲丁'))
@@ -344,7 +357,7 @@ def main():
                 phases=[dict(name='轮转', count=2, mode='分组轮转', groups=2, rotation='sync'),
                         dict(name='末段', count=2, mode='个人流水线')],
                 breaks=[dict(name='轮转后', afterStage=2, duration=60)]))
-            page.locator('[data-ui="sort"]').click()
+            open_sites(page)
             rows = page.locator('.stationSet .slimButton')
             drag_row(page, rows, 2, 1, .75)
             expect(rows.locator('.siteText b')).to_have_text(list('甲乙丙丁'))
@@ -360,7 +373,7 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(origin)
             upload(page, plan(stations=[station('甲'), station('乙'), station('丙')]))
-            page.locator('[data-ui="sort"]').tap()
+            open_sites(page)
             rows = page.locator('.stationSet .slimButton')
             x, y = row_point(rows.first.locator('.siteText > span'))
             _, end = row_point(rows.last)
@@ -392,6 +405,123 @@ def main():
                 })""")
                 assert all(ok and aligned<1 for lines,ok,aligned in geometry), (width, geometry)
                 assert all(lines<1.1 for lines,ok,aligned in geometry[:4]), (width,geometry)
+
+        def library_exports():
+            import csv
+            import io
+            import re
+            from openpyxl import load_workbook
+
+            original = ('SavedPlan53', 'SavedStation53', 2)
+            current = ('CurrentPlan87', 'CurrentStation87', 5)
+            page = attach(plan(title=original[0], n=original[2], stations=[station(original[1])]))
+            modal = page.locator('#mainModal')
+            archive = page.locator('[data-ui="archive"]')
+            expect(archive).to_have_text('保存方案')
+            archive.click()
+            modal.locator('[data-ui="saveArchive"]').click()
+            open_settings(page)
+            modal.locator('[name="planTitle"]').fill(current[0])
+            modal.locator('[name="n"]').fill(str(current[2]))
+            modal.locator('[data-draft="tab"][data-pos="sites"]').click()
+            modal.locator('[data-draft="expand"][data-pos="0"]').click()
+            modal.locator('[name="stations.0.name"]').fill(current[1])
+            apply_settings(page)
+            expect(archive).to_have_text('保存方案')
+
+            def snapshot():
+                return page.evaluate("""key => [key,'testflow-library-v1'].map(
+                    k => JSON.parse(localStorage.getItem(k)))""", PLAN_KEY)
+
+            before = snapshot()
+            active, library = before
+            assert active['title'] == current[0] and active['state']['n'] == current[2]
+            assert len(library) == 1 and (library[0]['title'], library[0]['n']) == (original[0], original[2])
+            for source, selected, other in [('0', original, current), ('current', current, original)]:
+                title, site, count = selected
+                # Both detail exports include the two-digit station number.
+                expected_rows = [(i, '01 ' + site) for i in range(1, count + 1)]
+                for kind in ['json', 'xlsx', 'csv', 'offline']:
+                    page.locator('[data-ui="library"]').click()
+                    modal.locator(f'[data-ui="export"][data-val="{source}"]').click()
+                    with page.expect_download(timeout=10000) as event:
+                        modal.locator(f'[data-ui="{kind}"]').click()
+                    expect(modal).not_to_be_visible()
+                    raw = Path(event.value.path()).read_bytes()
+                    assert snapshot() == before, (source, kind, 'changed stored plans')
+                    expect(page.locator('#planName')).to_contain_text(current[0])
+                    contents = raw
+                    if kind == 'xlsx':
+                        # Check both the exported rows and the underlying package.
+                        with zipfile.ZipFile(io.BytesIO(raw)) as package:
+                            contents = b'\n'.join(package.read(name) for name in package.namelist())
+                        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+                        try:
+                            rows = list(book['人员排程'].iter_rows(min_row=6, values_only=True))
+                            assert [(r[0], r[4]) for r in rows] == expected_rows, (source, kind, 'station records')
+                            assert sum(r[2] for r in book['到场安排'].iter_rows(min_row=6, values_only=True)) == count
+                        finally:
+                            book.close()
+                    elif kind == 'csv':
+                        records = list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))))
+                        tests = [r for r in records if r['记录类型'] == '测试']
+                        assert sorted((int(r['人员']), r['站点或休息名称']) for r in tests) == expected_rows, (source, kind, 'station records')
+                        assert sum(int(r['到场人数']) for r in records if r['记录类型'] == '到场安排') == count
+                    else:
+                        text = raw.decode('utf-8-sig')
+                        if kind == 'offline':
+                            text = re.search(r'<script\b[^>]*\bid="bundled-plan"[^>]*>(.*?)</script>', text, re.S)[1]
+                        data = json.loads(text)
+                        assert (data['title'], data['stations'][0]['name'], data['n']) == selected
+                    for marker in other[:2]:
+                        assert marker.encode() not in contents and marker not in event.value.suggested_filename, (source, kind, marker)
+
+        def overview_spacing():
+            import base64
+            page = attach(plan(n=11, mode='全员逐站完成', stations=[
+                station('短站', duration=45, reset=9), station('长站', duration=430, reset=4),
+                station('接续', duration=171, reset=11)]))
+            page.mouse.move(1, 1)
+            expect(page.locator('#manage [data-val="break"], [data-ui="sort"]')).to_have_count(0)
+            for width in [1100, 1440, 1920, 820, 390]:
+                page.set_viewport_size(dict(width=width, height=1000))
+                page.evaluate("() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")
+                sizes = page.locator('.statNum').evaluate_all("""els=>els.map(el=>{
+                    const cs=getComputedStyle(el.querySelector('b')||el);
+                    return [cs.fontSize, cs.fontWeight]
+                })""")
+                assert len(sizes)==4 and all(s==sizes[0] for s in sizes), (width,sizes)
+                row = page.locator('.trackrow[data-row="1"]')
+                bars = row.locator('.interval').evaluate_all("""els=>els.map(el=>{
+                    let b=el.getBoundingClientRect();
+                    return [+el.dataset.begin, +el.dataset.end, b.left, b.right]
+                })""")
+                assert len(bars)==11 and all(e-b==430 for b,e,_,_ in bars)
+                assert all(y[0]-x[1]==4 and 0<=y[2]-x[3]<1 for x,y in zip(bars,bars[1:])), (width,bars)
+                # Count painted runs across the row, independent of the true subpixel hit areas.
+                pixels = base64.b64encode(row.screenshot()).decode("ascii")
+                runs = page.evaluate("""async raw=>{
+                    const img=new Image();
+                    img.src='data:image/png;base64,'+raw;
+                    await img.decode();
+                    const c=document.createElement('canvas');
+                    c.width=img.width; c.height=img.height;
+                    const ctx=c.getContext('2d');
+                    ctx.drawImage(img,0,0);
+                    const a=ctx.getImageData(0,Math.floor(c.height/2),c.width,1).data;
+                    let count=0, prev=false;
+                    for(let i=0;i<a.length;i+=4){
+                        const on=Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])>25;
+                        if(on&&!prev)count++;
+                        prev=on
+                    }
+                    return count
+                }""",pixels)
+                assert runs==len(bars), (width, runs)
+            rest = attach(plan(stations=[station('甲'),station('乙')],
+                               breaks=[dict(name='饮水', enabled=True, afterStage=1, duration=60)]))
+            rest.locator('.legend [data-val="break"]').click()
+            expect(rest.locator('#restSection')).to_be_visible()
 
         def local_profiles():
             page = attach(plan(title='临时测试甲', stations=[station('只在当前浏览器中')]))
@@ -745,14 +875,14 @@ def main():
             backup = download_json(page)
             assert backup['optimizerContext']['version'] == 1
             assert backup['n'] == 24 and len(backup['stations']) == 5
-            page.locator('[data-ui="export"]').click()
+            open_export(page)
             with page.expect_download() as pending:
                 page.locator('[data-ui="xlsx"]').click()
             with zipfile.ZipFile(pending.value.path()) as workbook:
                 assert workbook.testzip() is None
                 sheets = [name for name in workbook.namelist() if name.startswith('xl/worksheets/sheet') and name.endswith('.xml')]
                 assert len(sheets) == 4
-            page.locator('[data-ui="export"]').click()
+            open_export(page)
             with page.expect_download() as pending:
                 page.locator('[data-ui="csv"]').click()
             csv = Path(pending.value.path()).read_text(encoding='utf-8-sig')
@@ -767,6 +897,8 @@ def main():
         run('Phase moves protect fixed groups, the last active site and rotation-end breaks', phase_drop)
         run('Touch drag reorders the station list at 390px', touch_drop)
         run('Station durations and units stay together across desktop widths', time_columns)
+        run('My plans exports current and saved versions separately in all four formats', library_exports)
+        run('Uniform overview digits and visible subpixel gaps at five widths, rest shortcut', overview_spacing)
         run('Local plans are separate across browser profiles and shared by tabs in one profile', local_profiles)
         run('Migrated station IDs survive reload and dragging out of a dialog keeps edits open', drag_selection)
         run('Hidden lead changes invalidate cached candidates and confirmation uses 840 seconds / 7 people', hidden_lead_cache)

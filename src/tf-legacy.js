@@ -21,31 +21,36 @@
     const negative=sec<0,ms=Math.round(Math.abs(sec)*1000),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000),f=ms%1000;
     return `${negative?'-':''}${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}${f?'.'+String(f).padStart(3,'0').replace(/0+$/,''):''}`;
   }
-  function clock(sec,full=false) {
-    if (checked.config.startMs===null) return elapsed(sec);
-    const d=new Date(checked.config.startMs+Math.round(sec*1000)),base=new Date(checked.config.startMs);
+  function clock(sec,full=false,source=checked) {
+    if (source.config.startMs===null) return elapsed(sec);
+    const d=new Date(source.config.startMs+Math.round(sec*1000)),base=new Date(source.config.startMs);
     const date=`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
     const f=d.getMilliseconds(),time=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}${f?'.'+String(f).padStart(3,'0').replace(/0+$/,''):''}`;
     return full||d.toDateString()!==base.toDateString() ? `${date} ${time}` : time;
   }
-  const offset=() => checked.result.testStart;
+  const offset=(source=checked) => source.result.testStart;
   function download(text,filename,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  function exportCsv(){
-    if(!checked.result)return;
+  function exportStem(name){
+    const clean=String(name??'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/,'')||'测试排程';
+    return /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(clean)?'_'+clean:clean;
+  }
+  function exportCsv(source=checked,name='测试排程'){
+    if(!source?.result)return;
+    const base=offset(source),time=seconds=>clock(seconds,true,source);
     const cell=v=>'"'+String(v).replace(/"/g,'""')+'"',safe=v=>/^[\s]*[=+\-@]/.test(String(v))?"'"+v:v;
-    const r=checked.result,header=['记录类型','人员','小组','测试次序','站点或休息名称','工位或测试批次','最早可开测_累计秒','计划开始_累计秒','结束_累计秒','本站等待_秒','整体休息重叠_秒','计划开始_时间','结束_时间','到场波次','人员编号范围','到场人数','建议到场_累计秒','首站就位_累计秒','建议到场_时间','首站就位_时间','接待组编号'];
-    const rows=r.records.map(e=>['测试',e.person,e.group||'',e.visit,safe(e.name),e.unit,round(offset()+e.ready),round(offset()+e.begin),round(offset()+e.end),round(e.wait),round(e.breakWait),clock(offset()+e.begin,true),clock(offset()+e.end,true),...Array(8).fill('')]);
-    r.effectiveBreaks.forEach(b=>rows.push(['整体休息','','','',safe(b.name),'','',round(b.start),round(b.end),'','',clock(b.start,true),clock(b.end,true),...Array(8).fill('')]));
-    r.arrivalPlan.forEach(b=>rows.push(['到场安排','',b.group||'','',safe(checked.config.stations[b.station-1].name),'','',round(b.firstBegin),'','','',clock(b.firstBegin,true),'',b.wave,TestFlowExport.peopleRange(b.people),b.count,round(b.report),round(b.ready),clock(b.report,true),clock(b.ready,true),b.batch]));
-    const extra=TestFlowExport.extraColumns(checked.config);
+    const r=source.result,header=['记录类型','人员','小组','测试次序','站点或休息名称','工位或测试批次','最早可开测_累计秒','计划开始_累计秒','结束_累计秒','本站等待_秒','整体休息重叠_秒','计划开始_时间','结束_时间','到场波次','人员编号范围','到场人数','建议到场_累计秒','首站就位_累计秒','建议到场_时间','首站就位_时间','接待组编号'];
+    const rows=r.records.map(e=>['测试',e.person,e.group||'',e.visit,safe(e.name),e.unit,round(base+e.ready),round(base+e.begin),round(base+e.end),round(e.wait),round(e.breakWait),time(base+e.begin),time(base+e.end),...Array(8).fill('')]);
+    r.effectiveBreaks.forEach(b=>rows.push(['整体休息','','','',safe(b.name),'','',round(b.start),round(b.end),'','',time(b.start),time(b.end),...Array(8).fill('')]));
+    r.arrivalPlan.forEach(b=>rows.push(['到场安排','',b.group||'','',safe(source.config.stations[b.station-1].name),'','',round(b.firstBegin),'','','',time(b.firstBegin),'',b.wave,TestFlowExport.peopleRange(b.people),b.count,round(b.report),round(b.ready),time(b.report),time(b.ready),b.batch]));
+    const extra=TestFlowExport.extraColumns(source.config);
     if(extra.length){
       header.push(...extra);
       rows.forEach((row,i)=>{
-        const more=i<r.records.length?TestFlowExport.extraValues(checked.config,r.records[i],extra):Array(extra.length).fill('');
+        const more=i<r.records.length?TestFlowExport.extraValues(source.config,r.records[i],extra):Array(extra.length).fill('');
         row.push(...more.map(v=>typeof v==='string'?safe(v):v))
       })
     }
-    download('\uFEFF'+[header,...rows].map(row=>row.map(cell).join(',')).join('\r\n'),'测试排程.csv','text/csv;charset=utf-8');toast(`已导出 ${r.records.length.toLocaleString('zh-CN')} 条测试排程、${r.arrivalWaveCount} 个到场波次、${r.arrivalPlan.length} 个接待组${r.effectiveBreaks.length?'及 '+r.effectiveBreaks.length+' 段整体休息':''}`);
+    download('\uFEFF'+[header,...rows].map(row=>row.map(cell).join(',')).join('\r\n'),exportStem(name)+'.csv','text/csv;charset=utf-8');toast(`已导出 ${r.records.length.toLocaleString('zh-CN')} 条测试排程、${r.arrivalWaveCount} 个到场波次、${r.arrivalPlan.length} 个接待组${r.effectiveBreaks.length?'及 '+r.effectiveBreaks.length+' 段整体休息':''}`);
   }
   function normalizePlan(raw){
     if(!raw||(![2,3,4].includes(raw.version)&&!(raw.version===5&&raw.scheduleSchema===1))||raw.timeUnit!=='sec'||!Array.isArray(raw.stations)||!['sec','mixed'].includes(raw.format))throw new Error('请载入本计算器保存的方案 JSON 文件');

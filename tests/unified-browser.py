@@ -109,7 +109,8 @@ def select_metric(page):
     expect(page.locator('.statLabel').first).to_have_text('测试人数')
 
 def download_file(page,fmt):
-    ui(page,'export')
+    ui(page,'library')
+    ui(page,'export','current')
     with page.expect_download() as download:
         ui(page,fmt)
     return Path(download.value.path())
