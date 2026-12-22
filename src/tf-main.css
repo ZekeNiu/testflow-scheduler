@@ -40,7 +40,7 @@
  --lift:0 0 0 1px rgb(var(--shadow-rgb)/.093),0 1px 2px rgb(var(--shadow-rgb)/.085),0 2px 6px rgb(var(--shadow-rgb)/.036),inset 0 1px 0 var(--shine);
  --floating:0 0 0 1px rgb(var(--shadow-rgb)/.065),0 4px 12px rgb(var(--shadow-rgb)/.075),0 16px 48px rgb(var(--shadow-rgb)/.12);
  --ease:cubic-bezier(.23,1,.32,1);--slide:cubic-bezier(.77,0,.175,1);
- --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:354px;--gutter:32px;
+ --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:362px;--gutter:24px;--station-time:6.625rem;
  scrollbar-gutter:stable;
 }
 :root:is([data-theme=ink],[data-theme=ocean]){
@@ -148,17 +148,19 @@ footer button:hover{background:var(--track)}
 .plotwrap{align-items:stretch}
 #station-editor{width:var(--rail);flex:none;margin-right:var(--gutter);min-width:0}
 .rowtop{height:36px;color:var(--muted);font-size:.90rem;line-height:1.3}
-.stationCols,.siteRow{display:grid;grid-template-columns:minmax(0,1fr) 92px 105px;gap:12px}
+.stationCols,.siteRow{display:grid;grid-template-columns:minmax(0,1fr) var(--station-time) 105px;gap:12px}
 .stationCols span:last-child{text-align:center}
 .siteRow,.axisname,.axisvalue,.trackrow{height:var(--cell);position:relative}
 .siteRow,.trackrow{border-radius:11px;transition:background .16s,box-shadow .16s}
 .siteRow.over,.trackrow.over{background:color-mix(in srgb,var(--ink) 3%,transparent)}
 .siteRow.over{box-shadow:0 0 0 6px color-mix(in srgb,var(--ink) 3%,transparent)}
-.siteRow.dragging{opacity:.4}.siteRow.dragtarget{box-shadow:0 -2px 0 var(--accent)}
+
 .siteName{grid-column:span 2;text-align:left;height:100%;min-width:0;width:100%}
-.sinfo{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:12px;align-items:center;width:100%}
+.sinfo{display:grid;grid-template-columns:minmax(0,1fr) var(--station-time);gap:12px;align-items:center;width:100%}
 .sinfo strong{font-weight:400;letter-spacing:-.012em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.sinfo span{color:var(--muted);font-size:.91rem;line-height:1.32}
+.sinfo>span{color:var(--muted);font-size:.91rem;line-height:1.32}
+/* Long durations may break between time components, never before /人 or /批. */
+.sinfo>span>span{white-space:nowrap}
 .siteRow.off .siteName{opacity:.63}
 .steps{height:34px;border-radius:99px;background:var(--raised);box-shadow:0 0 0 1px rgb(var(--shadow-rgb)/.105),0 1px 2px rgb(var(--shadow-rgb)/.07),inset 0 1px 0 var(--shine);padding:2px;justify-content:space-between}
 .steps button{display:grid;place-items:center;height:30px;width:31px;color:var(--muted);border-radius:99px}
@@ -320,14 +322,14 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .swatch i:first-child:after{width:21%;height:7px}
 .swatch i+i:before{width:75%;margin-left:7%;opacity:.38}
 .popover{transform-origin:top right}
-@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:365px}.frame{width:min(1180px,87%)}.top{height:108px}}
+@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:373px;--station-time:6.875rem}.frame{width:min(1180px,87%)}.top{height:108px}}
 @media(max-width:1070px){
  :root{--pad:25px;--gutter:24px;--rail:261px;--gap:18px;--cell:60px}
  .frame{width:94%}.top{height:84px;gap:10px}
  .topActions .btn.ghost{padding-inline:9px}.topActions .btn.primary{padding-inline:18px;margin-left:4px}
  .navTab{padding-inline:14px}.planSummary{padding-block:24px}
  .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) 96px}.sinfo{display:block}.sinfo>*{display:block}
- .stationCols span:nth-child(2){display:none}.siteName{grid-column:auto}.sinfo span{margin-top:2px;font-size:.89rem}
+ .stationCols span:nth-child(2){display:none}.siteName{grid-column:auto}.sinfo>span{margin-top:2px;font-size:.89rem}
  .stats{margin-top:18px}.statNum{font-size:1.83rem}
  .axisvalues{width:96px}.axisvalue{font-size:.92rem}.boardFoot{gap:16px}
  .graphhead{gap:14px}
@@ -341,7 +343,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .boardFoot{align-items:stretch;flex-direction:column}
 }
 @media(max-width:780px){
- :root{--pad:21px;--cell:49px;--radius:18px;--gap:16px}
+ :root{--pad:21px;--cell:49px;--radius:18px;--gap:16px;--station-time:6.25rem}
  .frame{width:93%}.top{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:auto;padding:20px 0 14px}
  #globalNav{grid-row:2;grid-column:span 2;width:100%}
  .navTab{padding-inline:9px}.topActions{gap:5px}.topActions .btn.ghost{padding-inline:9px}
@@ -355,8 +357,8 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .plotwrap{flex-wrap:wrap}
  #station-editor{order:5;width:100%;margin:20px 0 0;--cell:56px}
  .names{width:110px}.personal .names{width:72px}
- .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) 100px 98px}
- .stationCols span:nth-child(2){display:block}.siteName{grid-column:span 2}.sinfo{display:grid;grid-template-columns:minmax(0,1fr) 100px}
+ .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) var(--station-time) 98px}
+ .stationCols span:nth-child(2){display:block}.siteName{grid-column:span 2}.sinfo{display:grid}
  .axisname{font-size:.93rem}.rowtop{font-size:.88rem}.tickRow span{font-size:.875rem}
  .interval{height:18px;border-radius:4px}.graphhead{gap:9px;margin-bottom:12px}
  .graphhead h2{font-size:1.08rem}.axisBtn{padding-inline:13px}

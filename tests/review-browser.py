@@ -265,6 +265,148 @@ def main():
             modal.locator('[data-ui="saveArchive"]').click()
             assert [p['n'] for p in saved_copies()] == [6,4]
 
+        def row_point(row, fraction=.5):
+            row.scroll_into_view_if_needed()
+            box = row.bounding_box()
+            return box['x'] + box['width']/2, box['y'] + box['height']*fraction
+
+        def drag_row(page, rows, i, j, fraction=.5, abort=None):
+            x, y = row_point(rows.nth(j), fraction)
+            page.mouse.move(*row_point(rows.nth(i)))
+            page.mouse.down()
+            page.mouse.move(x, y, steps=8)
+            if abort == 'escape':
+                page.keyboard.press('Escape')
+            if abort == 'outside':
+                page.mouse.move(2, y, steps=4)
+            page.mouse.up()
+
+        def station_drop():
+            page = attach(plan(version=5, scheduleSchema=1, staffCount=3,
+                stations=[station('甲', staff=2, equipment='测力台'), station('乙'), station('丙', equipment='测力台')],
+                breaks=[dict(name='饮水', afterStage=1, duration=30)]))
+            before = saved(page)
+            a, b, c = before['stations']
+            drag_row(page, page.locator('.siteRow .siteName'), 0, 2)
+            assert saved(page)['stations'] == [b, c, a] and saved(page)['breaks'][0]['afterStage'] == 3
+            page.locator('[data-ui="undoEdit"]').click()
+            assert saved(page) == before
+            page.locator('[data-ui="sort"]').click()
+            rows = page.locator('.stationSet .slimButton')
+            for cancel in ('escape', 'outside'):
+                drag_row(page, rows, 0, 2, abort=cancel)
+                expect(rows.locator('.siteText b')).to_have_text(['甲', '乙', '丙'])
+            rows.first.press('Alt+ArrowDown')
+            expect(rows.locator('.siteText b')).to_have_text(['乙', '甲', '丙'])
+            rows.nth(1).press('Alt+ArrowUp')
+            expect(rows.locator('.siteText b')).to_have_text(['甲', '乙', '丙'])
+            rows.first.click()
+            expect(page.locator('[name="stations.0.name"]')).to_have_value('甲')
+            page.locator('[data-draft="backList"]').click()
+            drag_row(page, rows, 2, 0)
+            expect(rows.locator('.siteText b')).to_have_text(['丙', '甲', '乙'])
+            assert saved(page) == before
+            page.reload()
+            page.locator('[data-ui="sort"]').click()
+            expect(rows.locator('.siteText b')).to_have_text(['丙', '甲', '乙'])
+            apply_settings(page)
+            assert saved(page)['stations'] == [c, a, b] and saved(page)['breaks'][0]['afterStage'] == 2
+
+        def phase_drop():
+            page = attach(plan(version=5, scheduleSchema=1, stations=[station(name) for name in '甲乙丙丁'],
+                phases=[dict(name='初测', count=2, mode='个人流水线'),
+                        dict(name='复测', count=2, mode='分组轮转', groups=2, rotation='sync')],
+                breaks=[dict(name='乙后', afterStage=2, duration=15), dict(name='轮转后', afterStage=4, duration=60)]))
+            rows = page.locator('.stationSet .slimButton')
+            page.locator('[data-ui="sort"]').click()
+            drag_row(page, rows, 2, 0, .25)  # Two fixed groups require both sites.
+            expect(page.locator('#editError')).to_be_visible()
+            expect(rows.locator('.siteText b')).to_have_text(list('甲乙丙丁'))
+            drag_row(page, rows, 0, 2, .75)
+            expect(rows.locator('.siteText b')).to_have_text(list('乙丙甲丁'))
+            apply_settings(page)
+            after = saved(page)
+            assert [p['count'] for p in after['phases']] == [1, 3]
+            assert [b['afterStage'] for b in after['breaks']] == [1, 4]
+            page.locator('[data-ui="sort"]').click()
+            drag_row(page, rows, 0, 3, .75)  # Do not empty the first phase.
+            expect(page.locator('#editError')).to_be_visible()
+            expect(rows.locator('.siteText b')).to_have_text(list('乙丙甲丁'))
+            rows.first.click()
+            page.locator('#stationStage').select_option('1')
+            expect(page.locator('#stationStage')).to_have_value('0')
+            expect(page.locator('#editError')).to_be_visible()
+            page.locator('[data-ui="discard"]').click()
+            assert saved(page) == after
+
+            # The global order can stay the same while a rotation gains a station.
+            page = attach(plan(version=5, scheduleSchema=1, stations=[station(name) for name in '甲乙丙丁'],
+                phases=[dict(name='轮转', count=2, mode='分组轮转', groups=2, rotation='sync'),
+                        dict(name='末段', count=2, mode='个人流水线')],
+                breaks=[dict(name='轮转后', afterStage=2, duration=60)]))
+            page.locator('[data-ui="sort"]').click()
+            rows = page.locator('.stationSet .slimButton')
+            drag_row(page, rows, 2, 1, .75)
+            expect(rows.locator('.siteText b')).to_have_text(list('甲乙丙丁'))
+            apply_settings(page)
+            assert [p['count'] for p in saved(page)['phases']] == [3, 1]
+            assert saved(page)['breaks'][0]['afterStage'] == 3
+
+        def touch_drop():
+            context = browser.new_context(viewport=dict(width=390, height=844), is_mobile=True,
+                                          has_touch=True, reduced_motion='reduce')
+            contexts.append(context)
+            page = context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(origin)
+            upload(page, plan(stations=[station('甲'), station('乙'), station('丙')]))
+            page.locator('[data-ui="sort"]').tap()
+            rows = page.locator('.stationSet .slimButton')
+            x, y = row_point(rows.first.locator('.siteText > span'))
+            _, end = row_point(rows.last)
+            touch = context.new_cdp_session(page)
+            def dispatch(kind, points):
+                touch.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
+            dispatch('touchStart', [dict(x=x, y=y)])
+            page.wait_for_timeout(400)  # Hold before moving on a touch screen.
+            for i in range(1, 9):
+                dispatch('touchMove', [dict(x=x, y=y+(end-y)*i/8)])
+            dispatch('touchEnd', [])
+            expect(rows.locator('.siteText b')).to_have_text(list('乙丙甲'))
+            apply_settings(page)
+            assert [s['name'] for s in saved(page)['stations']] == list('乙丙甲')
+
+        def time_columns():
+            page = attach(plan(stations=[station('纵跳', duration=90), station('短跑', duration=59.5),
+                station('分组测试', kind='batch', cap=2, duration=3599), station('单腿纵跳', duration=105.25), station('长时测试', duration=3690.125)]))
+            for width in [1100, 1440, 1920, 2560]:
+                page.set_viewport_size(dict(width=width, height=1000))
+                cells = page.locator('.sinfo > span')
+                expect(cells).to_have_text(['1分 30秒/人','59.5秒/人','59分 59秒/批','1分 45.25秒/人','1时 1分 30.125秒/人'])
+                geometry = cells.evaluate_all("""els=>els.map(el=>{
+                   const bounds=el.getBoundingClientRect(),row=el.closest('.siteRow').getBoundingClientRect();
+                   const parts=[...el.children].map(s=>s.getBoundingClientRect());
+                   return [bounds.height/parseFloat(getComputedStyle(el).lineHeight),
+                      parts.every(p=>p.width<=bounds.width+1&&p.top>=row.top-1&&p.bottom<=row.bottom+1),
+                      Math.abs(bounds.left-document.querySelector('.stationCols span:nth-child(2)').getBoundingClientRect().left)]
+                })""")
+                assert all(ok and aligned<1 for lines,ok,aligned in geometry), (width, geometry)
+                assert all(lines<1.1 for lines,ok,aligned in geometry[:4]), (width,geometry)
+
+        def local_profiles():
+            page = attach(plan(title='临时测试甲', stations=[station('只在当前浏览器中')]))
+            page.locator('[data-ui="archive"]').click()
+            page.locator('#mainModal [data-ui="saveArchive"]').click()
+            second = attach()
+            second.locator('[data-ui="library"]').click()
+            expect(second.locator('#mainModal [data-ui="load"]')).to_have_count(0)
+            expect(second.locator('#welcome')).to_be_visible()
+            same = page.context.new_page()
+            same.goto(origin)
+            same.locator('[data-ui="library"]').click()
+            expect(same.locator('#mainModal [data-ui="load"]')).to_have_count(1)
+            expect(same.locator('#mainModal')).to_contain_text('临时测试甲')
+
         def drag_selection():
             page = attach(plan(stations=[station('站点甲'), station('站点乙')]))
             ids = [s['id'] for s in saved(page)['stations']]
@@ -621,6 +763,11 @@ def main():
 
         run('Empty home creates a fresh draft without presets and requires a station', empty_workbench)
         run('Create, preview and save a staged plan with one device, then copy, reopen and update', create_save_and_share)
+        run('Overview undo, draft recovery, station identity, breaks and drag cancellation', station_drop)
+        run('Phase moves protect fixed groups, the last active site and rotation-end breaks', phase_drop)
+        run('Touch drag reorders the station list at 390px', touch_drop)
+        run('Station durations and units stay together across desktop widths', time_columns)
+        run('Local plans are separate across browser profiles and shared by tabs in one profile', local_profiles)
         run('Migrated station IDs survive reload and dragging out of a dialog keeps edits open', drag_selection)
         run('Hidden lead changes invalidate cached candidates and confirmation uses 840 seconds / 7 people', hidden_lead_cache)
         run('Shared resources remain blocked after participant/mode edits and reload', shared_sticky)

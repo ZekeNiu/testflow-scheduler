@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f6f6f7">
 <meta name="description" content="为多站点体能测试安排工位、排程和到场波次，比较总时长与等待时间。">
-<meta name="testflow-release" content="studio-3.0">
+<meta name="testflow-release" content="studio-3.0.1">
 <title>TestFlow · 测试排程</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23242426'/%3E%3Cpath d='M7 10h22M10 17h15M14 24h7' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style data-testflow>
@@ -49,7 +49,7 @@
  --lift:0 0 0 1px rgb(var(--shadow-rgb)/.093),0 1px 2px rgb(var(--shadow-rgb)/.085),0 2px 6px rgb(var(--shadow-rgb)/.036),inset 0 1px 0 var(--shine);
  --floating:0 0 0 1px rgb(var(--shadow-rgb)/.065),0 4px 12px rgb(var(--shadow-rgb)/.075),0 16px 48px rgb(var(--shadow-rgb)/.12);
  --ease:cubic-bezier(.23,1,.32,1);--slide:cubic-bezier(.77,0,.175,1);
- --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:354px;--gutter:32px;
+ --pad:32px;--gap:22px;--cell:58px;--radius:21px;--rail:362px;--gutter:24px;--station-time:6.625rem;
  scrollbar-gutter:stable;
 }
 :root:is([data-theme=ink],[data-theme=ocean]){
@@ -157,17 +157,19 @@ footer button:hover{background:var(--track)}
 .plotwrap{align-items:stretch}
 #station-editor{width:var(--rail);flex:none;margin-right:var(--gutter);min-width:0}
 .rowtop{height:36px;color:var(--muted);font-size:.90rem;line-height:1.3}
-.stationCols,.siteRow{display:grid;grid-template-columns:minmax(0,1fr) 92px 105px;gap:12px}
+.stationCols,.siteRow{display:grid;grid-template-columns:minmax(0,1fr) var(--station-time) 105px;gap:12px}
 .stationCols span:last-child{text-align:center}
 .siteRow,.axisname,.axisvalue,.trackrow{height:var(--cell);position:relative}
 .siteRow,.trackrow{border-radius:11px;transition:background .16s,box-shadow .16s}
 .siteRow.over,.trackrow.over{background:color-mix(in srgb,var(--ink) 3%,transparent)}
 .siteRow.over{box-shadow:0 0 0 6px color-mix(in srgb,var(--ink) 3%,transparent)}
-.siteRow.dragging{opacity:.4}.siteRow.dragtarget{box-shadow:0 -2px 0 var(--accent)}
+
 .siteName{grid-column:span 2;text-align:left;height:100%;min-width:0;width:100%}
-.sinfo{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:12px;align-items:center;width:100%}
+.sinfo{display:grid;grid-template-columns:minmax(0,1fr) var(--station-time);gap:12px;align-items:center;width:100%}
 .sinfo strong{font-weight:400;letter-spacing:-.012em;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.sinfo span{color:var(--muted);font-size:.91rem;line-height:1.32}
+.sinfo>span{color:var(--muted);font-size:.91rem;line-height:1.32}
+/* Long durations may break between time components, never before /人 or /批. */
+.sinfo>span>span{white-space:nowrap}
 .siteRow.off .siteName{opacity:.63}
 .steps{height:34px;border-radius:99px;background:var(--raised);box-shadow:0 0 0 1px rgb(var(--shadow-rgb)/.105),0 1px 2px rgb(var(--shadow-rgb)/.07),inset 0 1px 0 var(--shine);padding:2px;justify-content:space-between}
 .steps button{display:grid;place-items:center;height:30px;width:31px;color:var(--muted);border-radius:99px}
@@ -329,14 +331,14 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .swatch i:first-child:after{width:21%;height:7px}
 .swatch i+i:before{width:75%;margin-left:7%;opacity:.38}
 .popover{transform-origin:top right}
-@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:365px}.frame{width:min(1180px,87%)}.top{height:108px}}
+@media(min-width:1500px){:root{--cell:64px;--pad:36px;--gap:24px;--rail:373px;--station-time:6.875rem}.frame{width:min(1180px,87%)}.top{height:108px}}
 @media(max-width:1070px){
  :root{--pad:25px;--gutter:24px;--rail:261px;--gap:18px;--cell:60px}
  .frame{width:94%}.top{height:84px;gap:10px}
  .topActions .btn.ghost{padding-inline:9px}.topActions .btn.primary{padding-inline:18px;margin-left:4px}
  .navTab{padding-inline:14px}.planSummary{padding-block:24px}
  .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) 96px}.sinfo{display:block}.sinfo>*{display:block}
- .stationCols span:nth-child(2){display:none}.siteName{grid-column:auto}.sinfo span{margin-top:2px;font-size:.89rem}
+ .stationCols span:nth-child(2){display:none}.siteName{grid-column:auto}.sinfo>span{margin-top:2px;font-size:.89rem}
  .stats{margin-top:18px}.statNum{font-size:1.83rem}
  .axisvalues{width:96px}.axisvalue{font-size:.92rem}.boardFoot{gap:16px}
  .graphhead{gap:14px}
@@ -350,7 +352,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .boardFoot{align-items:stretch;flex-direction:column}
 }
 @media(max-width:780px){
- :root{--pad:21px;--cell:49px;--radius:18px;--gap:16px}
+ :root{--pad:21px;--cell:49px;--radius:18px;--gap:16px;--station-time:6.25rem}
  .frame{width:93%}.top{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:auto;padding:20px 0 14px}
  #globalNav{grid-row:2;grid-column:span 2;width:100%}
  .navTab{padding-inline:9px}.topActions{gap:5px}.topActions .btn.ghost{padding-inline:9px}
@@ -364,8 +366,8 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .plotwrap{flex-wrap:wrap}
  #station-editor{order:5;width:100%;margin:20px 0 0;--cell:56px}
  .names{width:110px}.personal .names{width:72px}
- .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) 100px 98px}
- .stationCols span:nth-child(2){display:block}.siteName{grid-column:span 2}.sinfo{display:grid;grid-template-columns:minmax(0,1fr) 100px}
+ .stationCols,.siteRow{grid-template-columns:minmax(0,1fr) var(--station-time) 98px}
+ .stationCols span:nth-child(2){display:block}.siteName{grid-column:span 2}.sinfo{display:grid}
  .axisname{font-size:.93rem}.rowtop{font-size:.88rem}.tickRow span{font-size:.875rem}
  .interval{height:18px;border-radius:4px}.graphhead{gap:9px;margin-bottom:12px}
  .graphhead h2{font-size:1.08rem}.axisBtn{padding-inline:13px}
@@ -910,6 +912,29 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .subHead .flowActions .btn.sm{padding-inline:9px}
 }
 @media(max-width:350px){.settings .modes button{white-space:normal;font-size:.82rem}.slimGrid>span:nth-child(3){padding-left:16px}}
+
+/* A lifted name and a soft landing area keep the timeline grid stationary. */
+.siteName,.slimButton{cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.siteName:active:enabled,.slimButton:active:enabled{transform:none}
+.slimButton .rowLink{cursor:pointer}
+.stationSorting,.stationSorting *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.stationSorting :is(.siteRow,.slimButton){transition:opacity .14s,box-shadow .14s,background-color .14s}
+.stationSorting .sortSource:is(.siteRow,.slimButton){
+ opacity:.32;background:var(--soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--muted) 26%,transparent)
+}
+.stationSorting .sortTarget:is(.siteRow,.slimButton){
+ background:color-mix(in srgb,var(--accent) 6%,var(--paper));
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%,transparent)
+}
+.sortFloat{
+ position:fixed;z-index:100;top:0;left:0;display:flex;align-items:center;gap:10px;
+ max-width:min(370px,85vw);border-radius:14px;padding:10px 16px;pointer-events:none;
+ background:var(--raised);box-shadow:var(--floating);font-size:.95rem;white-space:nowrap
+}
+.sortFloat strong{min-width:0;text-overflow:ellipsis;overflow:hidden;font-weight:500}
+.sortFloat span{font-size:.9rem;color:var(--muted)}
+.sortFloat span:empty{display:none}
+
 
 /* Headers share a row height across the label, time and duration columns. */
 .tf-phase-band{height:38px;min-width:0;display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.9rem;line-height:1.25}
@@ -3372,15 +3397,20 @@ function metrics(){
  $('#values').innerHTML=cols.join('');
  if(prev.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$$('.statNum').forEach((el,i)=>{if(prev[i]!==el.textContent)el.animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:230,easing:'cubic-bezier(.18,.72,.34,1)'})})
 }
+function stationDuration(s){
+ if(s.enabled===false)return '已停用';
+ const label=duration(+s.duration).replace(/ (时|分|秒)/g,'$1')+(s.kind==='batch'?'/批':'/人');
+ return label.split(' ').map(part=>`<span>${esc(part)}</span>`).join(' ')
+}
 function stationList(){
  const n=state.stations.length;
  const mobileOpen=$('#board').classList.contains('editingCaps');
  $('#manage').innerHTML=btn('newstation','添加站点','','btn raised sm',n>=20?'disabled':'')+btn('caps',mobileOpen?'收起工位':'调整工位','','btn ghost sm mobileCap','aria-controls="station-editor" aria-expanded="'+mobileOpen+'"')+btn('sort','站点与阶段','','btn ghost sm')+btn('config',state.breaks.length?'整体休息 · '+state.breaks.filter(x=>x.enabled!==false).length+' 段':'整体休息','break','btn ghost sm')+historyBtns();
  $('#station-editor').innerHTML=`<div class="rowtop stationCols"><span>测试站点</span><span>耗时</span><span>工位 / 批量</span></div>
  <div class="stations">${state.stations.map((s,i)=>{
- let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name),detail=off?'已停用':duration(+s.duration)+(s.kind==='batch'?' / 批':' / 人');
- return `<div class="siteRow ${off?'off':''}" data-site="${i}" draggable="true">
- ${btn('station',`<span class="sinfo"><strong>${nm||'未命名'}</strong><span>${detail}</span></span>`,i,'siteName',`title="编辑${nm}"`)}
+ let off=s.enabled===false,lab=s.kind==='batch'?'每批人数':'工位数',nm=esc(s.name);
+ return `<div class="siteRow ${off?'off':''}" data-site="${i}">
+ ${btn('station',`<span class="sinfo"><strong>${nm||'未命名'}</strong><span>${stationDuration(s)}</span></span>`,i,'siteName',`title="编辑${nm}，拖动排序" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"`)}
  ${off?btn('enable','启用',i,'btn sm'):`<div class="steps" title="${lab}">${ib('minus','minus','减少'+nm+lab,i,'dec',15)}${btn('station',esc(s.cap),i,'cap',`aria-label="编辑${nm}${lab}"`)}${ib('plus','plus','增加'+nm+lab,i,'inc',15)}</div>`}</div>`
  }).join('')}</div>`;
  $$('.siteRow').forEach((el,i)=>{if(!$('.dec',el))return;$('.dec',el).disabled=state.stations[i].cap<=1;$('.inc',el).disabled=state.stations[i].cap>=500})
@@ -3660,7 +3690,7 @@ function resourcesSetup(n){
    <h3>共用设备</h3>
    ${canAdd?'<button class="btn sm raised" type="button" data-device="add">添加设备</button>':''}
   </div>
-  <p class="setHint">${n.stations.length?'测试和复位期间，一台设备只能供一个工位或一批人使用。':'添加站点后可设置共用设备。'}</p>
+  <p class="setHint">${rows?'测试和复位期间，一台设备只能供一个工位或一批人使用。':n.stations.length?'各站设备独立时留空。多个站点共用同一台设备时，请添加设备并勾选相关站点。':'添加站点后可设置共用设备。'}</p>
   ${rows?`<div class="devicesList">${rows}</div>`:''}
   ${!canAdd&&rows?'<p class="setHint">每站限选一台设备。更换时，请先解除原有关联。</p>':''}
  </section>`
@@ -3892,7 +3922,7 @@ function adjustAnchors(n,prior){
  n.breaks.forEach(b=>{
   const a=prior[b.afterStage-1];if(!a)return;
   if(prior.length===after.length&&prior.every((v,i)=>v.site===after[i].site)&&a.last&&after[b.afterStage-1]?.last)return;
-  const match=after.findIndex(v=>v.ok&&(a.rotate?(v.rotate&&v.phase===a.phase&&v.round===a.round):(!v.rotate&&v.site===a.site)));
+  const match=after.findIndex(v=>v.ok&&(a.rotate?(v.rotate&&v.phase===a.phase&&(a.last?v.last:v.round===a.round)):(!v.rotate&&v.site===a.site)));
   b.afterStage=match+1
  })
 }
@@ -4085,7 +4115,7 @@ function sitesSetup(e,n){
  ${p.count&&!multi?`<div class="slimGrid slimLabels"><span>站点名称</span><span>测试方式</span><span>容量</span><span>耗时</span><span></span></div>`:''}
  ${all.slice(first,cursor).map((s,k)=>{
  const i=first+k,b=s.kind==='batch';
- return dp('expand',`<span class="siteText"><span>${i+1}</span><b>${esc(s.name||'未命名站点')}</b></span><span>${b?'整批测试':'独立工位'}</span><span>${esc(s.cap)} ${b?'人/批':'个工位'}</span><span>${duration(Number(s.duration)||0)} / ${b?'批':'人'}</span><span class="rowLink">${s.enabled===false?'已停用':'编辑'}</span>`,i,'slimGrid slimButton'+(s.enabled===false?' inactive':''),`aria-label="编辑第 ${i+1} 站 ${esc(s.name)}"`)
+ return dp('expand',`<span class="siteText"><span>${i+1}</span><b>${esc(s.name||'未命名站点')}</b></span><span>${b?'整批测试':'独立工位'}</span><span>${esc(s.cap)} ${b?'人/批':'个工位'}</span><span>${duration(Number(s.duration)||0)} / ${b?'批':'人'}</span><span class="rowLink">${s.enabled===false?'已停用':'编辑'}</span>`,i,'slimGrid slimButton'+(s.enabled===false?' inactive':''),`aria-label="编辑第 ${i+1} 站 ${esc(s.name)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="点击编辑，拖动排序"`)
  }).join('')}
  </section>`
  }).join('')}
@@ -4229,17 +4259,30 @@ function createPhase(e){
  }else if(list[pid+1].mode==='分组轮转')e.stage=pid+1;
  return pid+1
 }
+function moveDraftStation(from,index,pid){
+ const n=editing.next;
+ const start=phaseAt(n,from);
+ if(start===pid&&from===index)return false;
+ const before=anchors(n);
+ if(start!==pid){
+  const p=n.phases[start];
+  const left=before.filter(a=>a.phase===start).length-Number(n.stations[from].enabled!==false);
+  if(left<1){wrong('每个阶段至少保留一个启用的站点。需要合并时，请在后一阶段点“编辑阶段”。');return false}
+  if(p.mode==='分组轮转'&&+p.groups>left){wrong('移出后，原阶段的站点数少于轮转组数。请先调整组数。');return false}
+  p.count--;n.phases[pid].count++
+ }
+ n.stations.splice(index,0,n.stations.splice(from,1)[0]);
+ adjustAnchors(n,before);
+ if(editing.open===from)editing.open=index;
+ editing.changed=true;
+ drawEdit();savePending();
+ return true
+}
 function moveStationTo(e,to){
  const n=e.next,from=e.open,pid=phaseAt(n,from);
  if(to===pid||!n.phases?.[to])return;
- const a=anchors(n),s=n.stations.splice(from,1)[0];
- n.phases[pid].count--;
- const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0);
- n.stations.splice(at,0,s);n.phases[to].count++;
- e.open=at;
- if(!n.phases[pid].count)n.phases.splice(pid,1);
- syncPhase(n);e.multi=!!n.phases.length;adjustAnchors(n,a);
- e.changed=true;drawEdit();savePending()
+ const at=n.phases.slice(0,to+1).reduce((sum,p)=>sum+p.count,0)-Number(pid<to);
+ if(!moveDraftStation(from,at,to))$('#stationStage').value=pid
 }
 function updateEdit(cmd,arg){
  if(!editing)return;
@@ -4399,8 +4442,8 @@ root.addEventListener('change',e=>{
  if(el.id==='cutAt'){editing.cutAt=el.value;cutHint(editing);savePending();return}
  if(el.id==='stationStage'){moveStationTo(editing,+el.value);return}
  if(el.id==='stationOrder'){
-  const e=editing,n=e.next,a=anchors(n),to=+el.value;
-  n.stations.splice(to,0,n.stations.splice(e.open,1)[0]);e.open=to;e.changed=true;adjustAnchors(n,a);drawEdit();savePending();return
+  const i=editing.open;
+  moveDraftStation(i,+el.value,phaseAt(editing.next,i));return
  }
  if(el.tagName!=='SELECT'&&el.type!=='checkbox'){
   if(el.name.endsWith('.staff')&&el.value==='')el.value='1';
@@ -4414,11 +4457,137 @@ root.addEventListener('change',e=>{
 });
 root.addEventListener('submit',e=>{e.preventDefault();if(editing)applyEdit();else if($('#titleEdit'))rename();else if($('#archiveName'))saveArchive()});
 const editBox=$('#station-editor');
-let dragging=-1;
-editBox.addEventListener('dragstart',e=>{let a=e.target.closest('[data-site]');if(!a)return;dragging=+a.dataset.site;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragging));a.classList.add('dragging')});
-editBox.addEventListener('dragover',e=>{if(dragging<0)return;e.preventDefault();let a=e.target.closest('[data-site]');$$('.siteRow').forEach(el=>el.classList.toggle('dragtarget',el===a))});
-editBox.addEventListener('drop',e=>{e.preventDefault();let a=e.target.closest('[data-site]');if(a&&dragging>=0)reorder(dragging,+a.dataset.site);dragging=-1});
-document.addEventListener('dragend',()=>{dragging=-1;$$('.siteRow').forEach(el=>el.classList.remove('dragging','dragtarget'))});
+
+// Both lists use the same gesture. Only a completed drop can mutate a plan.
+(()=>{
+ const rows='.slimButton[data-draft="expand"],.siteRow[data-site]';
+ const number=row=>Number(row.dataset.site??row.dataset.pos);
+ const source=target=>target.closest?.('.siteName,.slimButton')?.closest(rows);
+ let drag=null,skipClick=false;
+ function place(row,target,below,keyboard=false){
+  const draft=row.matches('.slimButton'),n=draft?editing?.next:state;
+  if(!n||!row.isConnected||!target?.isConnected||target===row)return;
+  const i=number(row),j=number(target),pid=phaseAt(n,j),same=pid===phaseAt(n,i);
+  if(keyboard&&!same)return;
+  // A drop on the other side of a phase boundary may change membership
+  // without changing the station's absolute index.
+  const dest=same?j:j+Number(below)-Number(i<j);
+  if(!(draft?moveDraftStation(i,dest,pid):reorder(i,j)))return;
+  const el=draft?$(`.slimButton[data-pos="${dest}"]`,root):$(`.siteRow[data-site="${dest}"] .siteName`,editBox);
+  if(!el)return;
+  if(keyboard){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'})}
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   el.animate([{backgroundColor:'var(--tint)',opacity:.6},{backgroundColor:'transparent',opacity:1}],{duration:240,easing:'ease-out'})
+  }
+ }
+ function begin(d){
+  if(!d.row.isConnected||d!==drag)return;
+  d.active=true;leaveChart();
+  const label=document.createElement('div');
+  label.className='sortFloat';label.setAttribute('aria-hidden','true');
+  const name=document.createElement('strong');
+  name.textContent=d.row.querySelector('.siteText b,.sinfo strong').textContent;
+  d.note=document.createElement('span');label.append(name,d.note);
+  (d.draft?root:document.body).append(label);d.label=label;
+  d.row.classList.add('sortSource');document.body.classList.add('stationSorting');
+  if(!d.touch&&d.row.hasPointerCapture?.(d.id)===false){
+   try{d.row.setPointerCapture(d.id)}catch{}
+  }
+  refresh(d)
+ }
+ function refresh(d){
+  const {x,y,row,draft}=d;
+  let next=document.elementFromPoint(x,y)?.closest(rows);
+  if(next&&next.matches('.slimButton')!==draft)next=null;
+  if(d.target!==next){
+   d.target?.classList.remove('sortTarget');d.target=next;
+   if(next&&row!==next)next.classList.add('sortTarget')
+  }
+  let note='';
+  if(next&&next!==row){
+   const r=next.getBoundingClientRect(),i=number(row),j=number(next);
+   d.below=y>r.top+r.height*.5||y===r.top+r.height*.5&&i<j;
+   if(draft&&row.parentElement!==next.parentElement)note=d.below?'移至该站后':'移至该站前';
+   if(!draft&&phaseAt(state,i)!==phaseAt(state,j))note='请在设置中跨阶段移动'
+  }
+  if(d.note.textContent!==note)d.note.textContent=note;
+  const gap=d.touch?30:14;
+  const xx=Math.max(8,Math.min(x-(d.touch?d.label.offsetWidth/2:-12),innerWidth-d.label.offsetWidth-10));
+  const yy=y>gap+d.label.offsetHeight+8?y-d.label.offsetHeight-gap:y+gap;
+  d.label.style.transform=`translate3d(${xx}px,${yy}px,0)`;
+  // Scroll only the surface being sorted, without letting the host page drift.
+  if(!d.frame){
+   const s=d.scroller,b=s===document.scrollingElement?{top:0,bottom:innerHeight}:s.getBoundingClientRect();
+   const lower=Math.min(innerHeight,b.bottom),upper=Math.max(0,b.top);
+   const step=y<upper+38?-1:y>lower-38?1:0;
+   if(step&&y>=upper&&y<=lower&&x>=0&&x<innerWidth){
+    d.frame=requestAnimationFrame(()=>{
+     d.frame=0;if(d!==drag)return;
+     const old=s.scrollTop;s.scrollTop+=step*8;
+     if(old!==s.scrollTop)refresh(d)
+    })
+   }
+  }
+ }
+ function finish(commit){
+  const d=drag;if(!d)return;
+  drag=null;clearTimeout(d.timer);cancelAnimationFrame(d.frame);
+  if(!d.active)return;
+  skipClick=true;d.label.remove();
+  d.row.classList.remove('sortSource');d.target?.classList.remove('sortTarget');
+  document.body.classList.remove('stationSorting');
+  if(d.row.hasPointerCapture?.(d.id))d.row.releasePointerCapture(d.id);
+  if(commit&&d.draft===root.open)place(d.row,d.target,d.below)
+ }
+ function pick(e){
+  skipClick=false;
+  if(drag){finish(false);return}
+  if(!e.isPrimary||e.button!==0)return;
+  const row=source(e.target);if(!row)return;
+  const draft=row.matches('.slimButton');
+  if((draft?editing.next:state).stations.length<2)return;
+  const d=drag={row,draft,id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType==='touch',
+   scroller:draft?$('#setScroll'):compact?$('#board'):document.scrollingElement};
+  if(d.touch)d.timer=setTimeout(()=>begin(d),280)
+ }
+ function track(e,end=false){
+  const d=drag;if(!d||d.id!==e.pointerId)return;
+  if(!d.active){
+   if(end){finish(false);return}
+   if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<(d.touch?9:5))return;
+   if(d.touch){finish(false);return}
+   begin(d)
+  }
+  if(!d.active)return;
+  d.x=e.clientX;d.y=e.clientY;refresh(d);
+  if(end)finish(true)
+ }
+ document.addEventListener('pointerdown',pick,true);
+ document.addEventListener('pointermove',e=>track(e),true);
+ document.addEventListener('pointerup',e=>track(e,true),true);
+ document.addEventListener('pointercancel',()=>finish(false),true);
+ document.addEventListener('lostpointercapture',e=>{if(drag?.id===e.pointerId&&drag.row===e.target)finish(false)},true);
+ document.addEventListener('click',e=>{
+  if(skipClick&&e.detail){skipClick=false;e.preventDefault();e.stopImmediatePropagation()}
+ },true);
+ document.addEventListener('keydown',e=>{
+  if(drag){
+   e.preventDefault();if(e.key==='Escape')finish(false);
+   return
+  }
+  if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+  const row=source(e.target);if(!row)return;
+  e.preventDefault();
+  const next=e.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling;
+  if(next?.matches(rows))place(row,next,false,true)
+ },true);
+ for(const list of [root,editBox]){
+  list.addEventListener('touchmove',e=>{if(drag?.active&&drag.touch&&e.cancelable)e.preventDefault()},{passive:false});
+  list.addEventListener('contextmenu',e=>{if(drag?.touch&&source(e.target))e.preventDefault()})
+ }
+ for(const name of ['blur','resize','pagehide'])window.addEventListener(name,()=>finish(false));
+ root.addEventListener('close',()=>finish(false))
+})();
 
 // The old editor kept completed tabs in info.next and the current tab in
 // fields. Reconstruct the draft only; never replace the applied plan.
@@ -4552,7 +4721,7 @@ function libraryItem(v,j,manage=true){
 }
 function showLibrary(){
  const list=library(),draft=dirtyDraft&&dirtyDraft.origin===draftOrigin();
- modal('我的方案',`<div class="libTools"><span>仅保存在此浏览器</span>${btn('import','导入 JSON','','btn raised sm')}</div>
+ modal('我的方案',`<div class="libTools"><span>仅保存在当前浏览器的个人资料中</span>${btn('import','导入 JSON','','btn raised sm')}</div>
  ${draft?`<div class="resumeLine"><span>${esc(dirtyDraft.info.title||'新方案')} · 编辑未完成</span>${btn('restoreDraft','继续编辑','','btn sm raised')}</div>`:''}
  <div class="libraryList">${list.length?list.map((v,j)=>libraryItem(v,j)).join(''):'<p class="shelfEmpty">还没有保存的方案</p>'}</div>${message()}`,true,'myPlans')
 }
@@ -4641,12 +4810,12 @@ function offline(){
 }
 function help(){
  modal('使用说明',`<div class="helpbody">
- <h3>安排测试</h3><p>点击“新建方案”设置测试人数和站点。创建后会自动存入“我的方案”。修改当前排程后可更新原方案，或另存一份。在“站点与阶段”中批量录入站点，或展开详情设置复位、离站间隔和顺序。关闭窗口会保留草稿，点“取消”放弃修改，点“应用设置”更新排程。总览中直接调整工位和排序，可撤销或重做。</p>
+ <h3>安排测试</h3><p>点击“新建方案”设置测试人数和站点。创建后会自动存入“我的方案”。修改当前排程后可更新原方案，或另存一份。在“站点与阶段”中拖动站点排序，触屏上先长按再拖动。点开站点也可直接选择顺序和所属阶段。关闭窗口会保留草稿，点“取消”放弃修改，点“应用设置”更新排程。总览中直接调整工位和排序，可撤销或重做。</p>
  <h3>不同的组织方式</h3><p>个人流水线允许人员独立换站。全员逐站完成时，全体完成本站后一起换站。分阶段时，全员完成上一段后再进入下一段。分组轮转时可一起换站，或各组独立推进。灵活轮转优先选择本组没测过且可用的站点，不能保证全场最短。</p>
  <h3>时间轴</h3><p>把鼠标移到色块上，可查看当时的测试人员和等待人数。点击色块或聚焦后按回车，打开具体排程。点击顶部任一汇总指标可更换显示内容。点击方案名可改名。</p>
  <h3>核对时间</h3><p>从开场到收尾的总时长含准备、测试、整体休息和收尾。建议预留还包含机动时间。不开启具体日期时，时间从开场起算。等待从满足离站间隔后算起，扣除整体休息。</p>
- <h3>到场与优化</h3><p>同一时刻到场的人员计为一个波次。在“人员与设备”里填可用人数及各站每个工位或每批用人。工作人员可跨站调配，未计转场时间。添加设备后，勾选需要使用它的站点。每台设备在测试和复位期间只能供一个工位或一批人使用。未登记的共享限制请在优化页声明。</p>
- <h3>备份</h3><p>当前排程和副本仅保存在本机浏览器。可从“我的方案”导入旧版 JSON 文件，或从导出菜单下载含当前排程的离线版。</p>
+ <h3>到场与优化</h3><p>同一时刻到场的人员计为一个波次。在“人员与设备”里填可用人数及各站每个工位或每批用人。工作人员可跨站调配，未计转场时间。各站设备独立时无需登记。共用设备时，添加一台设备并勾选使用它的所有站点。每台设备在测试和复位期间只能供一个工位或一批人使用。未登记的共享限制请在优化页声明。</p>
+ <h3>本地保存与备份</h3><p>共用同一个浏览器个人资料的人可以看到同一批方案。共用电脑时，建议各自使用独立的浏览器个人资料。换设备或清除网站数据前，请先导出 JSON 备份。导出的 JSON 和离线网页都包含当前方案。</p>
  </div>`)
 }
 function saveCandidate(after,description){
@@ -4727,7 +4896,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='startPerson'){personStart=Math.floor(Number(e.target.value)||1);chart()}
  if(e.target.id==='pSize'){personSize=+e.target.value;chart()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!hint.hidden)leaveChart();if(compact&&!$('dialog[open]')&&!pop.matches(':popover-open')){compact=false;chart();$('#timeline [data-ui=expand]')?.focus({preventScroll:true})}}});
+document.addEventListener('keydown',e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(!hint.hidden)leaveChart();if(compact&&!$('dialog[open]')&&!pop.matches(':popover-open')){compact=false;chart();$('#timeline [data-ui=expand]')?.focus({preventScroll:true})}}});
 let resize;
 window.addEventListener('resize',()=>{cancelAnimationFrame(resize);resize=requestAnimationFrame(()=>{if(current==='home'&&checked?.result)chart();if(pop.matches(':popover-open'))pop.hidePopover()})});
 function boot(){
