@@ -91,7 +91,8 @@ function deviceRule(n,d){
   if(+s.cap>1)return `本站设有 ${s.cap} 个工位，使用这台设备时最多同时开放 1 个。`;
   return '仅此站使用。勾选其他站点后，各站将依次使用这台设备。'
  }
- return '可选多个站点。设备在测试和复位期间由当前工位或批次独占。'
+ if(selected.length>1)return `已选 ${selected.length} 个站点。各站依次使用，测试和复位期间其他站须等待。`;
+ return '可选多个站点。测试和复位期间，这台设备只能供一个工位或一批人使用。'
 }
 function resourceIssue(e){
  const d=e?.deviceDraft;

@@ -57,12 +57,13 @@ function archiveDialog(){
  $('#archiveName').select()
 }
 function saveArchive(asNew=false){
- const name=titleOf($('#archiveName').value),old=savedPlan(),list=library();
+ let name=titleOf($('#archiveName').value);const old=savedPlan(),list=library();
+ if(asNew&&old&&old.title===name)name=titleOf(name.slice(0,44)+' 副本');
  if(!checked?.result){wrong('请先修正方案');return}
  const update=!asNew&&old&&!samePlan(old),id=update?old.planId:newSiteId();
  const next=recordOf({...pack(),title:name},id);
  if(!store(libKey,[next,...list.filter(v=>v.planId!==id)])){wrong('保存失败，请先导出 JSON 备份');return}
- activeId=id;title=name;hide();setupBar();persist();toast(update?'已更新方案':'已存入“我的方案”')
+ activeId=id;title=name;hide();setupBar();persist();toast(volatileStore.has(libKey)?'仅在本次会话中保留，请导出备份':update?'已更新方案':'已存入“我的方案”')
 }
 function removeDialog(i){
  const v=library()[i];if(!v)return;
@@ -80,6 +81,7 @@ function confirmLoad(file,source,fromLibrary=false){
  const next=normalizePlan(file),r=TestFlow.calculate(next),name=titleOf(file.title);
  if(!r.result)throw Error(r.errors[0].message);
  pendingFile={raw:next,title:name,id:fromLibrary?file.planId||null:null};
+ if(fromLibrary&&!file.planId)pendingFile.legacyContent=JSON.stringify(file);
  const save=hasPlan&&!samePlan(savedPlan());
  modal(source,`<h3>${esc(name)}</h3>
  <div class="quietbox">${kv('测试人数',next.n+' 人')}${kv('组织方式',esc(modeLabel(next)))}${kv('总时长',duration(r.result.actual))}</div>
@@ -93,6 +95,14 @@ function takeFile(){
   const list=library(),next=preserveCurrent(list);
   if(list!==next&&!store(libKey,next)){wrong('无法保存当前排程，请先导出 JSON 备份');return}
  }
+ if(pendingFile.legacyContent){
+  const list=library(),item=list.find(v=>JSON.stringify(v)===pendingFile.legacyContent);
+  if(item){
+   const refreshed=ensureIds(pendingFile.raw);
+   item.planId=newSiteId();item.stations=refreshed.stations;
+   if(store(libKey,list))pendingFile.id=item.planId
+  }
+ }
  hide();TFTables.reset();clearPending();
  past.length=future.length=0;activeId=pendingFile.id;const file=pendingFile.raw;usePlan(file,pendingFile.title);if(!file.optimizerContext)TFOpt.restore(null);
  pendingFile=null;people=false;compact=false;refreshSave();go('home');toast('已载入方案')
@@ -100,7 +110,7 @@ function takeFile(){
 $('#file').addEventListener('change',async e=>{
  let f=e.target.files?.[0];e.target.value='';if(!f)return;
  if(f.size>4000000){wrong('文件超过 4 MB，请核对是否为 TestFlow 方案');return}
- try{let file=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(!file.title)file.title=f.name.replace(/\.json$/i,'');confirmLoad(file,'导入方案')}catch{wrong('无法识别，请选择有效的 TestFlow JSON 文件')}
+ try{let file=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(!file.title)file.title=f.name.replace(/\.json$/i,'');confirmLoad(file,'导入方案')}catch{if(!root.open)showLibrary();wrong('无法识别，请选择有效的 TestFlow JSON 文件')}
 });
 function showExport(){
  modal('导出',`<p class="setHint">已应用的方案 · ${esc(title)} · 全部 ${state.n} 人</p><div class="filelist">${fileChoice('xlsx','table','Excel 工作簿','排程总览、人员排程、站点排程、到场安排') }${fileChoice('csv','file','CSV 明细','测试记录、整体休息与到场波次') }${fileChoice('json','save','JSON 方案备份','排程参数、指标和优化条件') }${fileChoice('offline','download','离线版 TestFlow','单个 HTML 文件，含当前方案')}</div>${message()}`)

@@ -852,8 +852,8 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .settings .stationForm .setLine{margin:5px 0 -10px}
 .settings .stationForm .rotSelect{margin-top:0}
 .settings .stationForm .seg{min-height:41px}
-.subHead,.stationSecondary,.stageHeader,.stageAdd,.stationTitleLine,.flowActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.flowActions,.stageAdd{justify-content:flex-end;gap:6px}
+.subHead,.stationSecondary,.stageHeader,.stationTitleLine,.flowActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.flowActions{justify-content:flex-end;gap:6px}
 .stationForm{display:grid;gap:19px;margin-top:18px}
 .stationTitleLine .infield{flex:1}
 .stationTitleLine .togglefield{align-self:end;min-height:41px;padding:0 8px}
@@ -863,7 +863,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .siteEquipment{overflow-wrap:anywhere}
 .stationSet{margin-top:16px}
 .stationSet.phased{margin:16px 0 0;padding:13px 12px 11px;background:var(--soft);border-radius:18px}
-.stageHeader{padding-left:10px;margin-bottom:9px}
+.stageHeader{padding-left:10px;margin-bottom:5px}.stageHeader .flowActions{flex:none}
 .stageHeader .phaseTitle{display:flex;align-items:baseline;text-align:left;gap:14px;overflow-wrap:anywhere;flex-wrap:wrap;row-gap:3px}
 .phaseTitle strong{font-weight:550}
 .phaseTitle span,.rowLink,.slimLabels,.slimButton.inactive,.phaseLink span{font-size:.92rem;color:var(--muted)}
@@ -879,7 +879,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
 .siteText{display:grid;grid-template-columns:22px 1fr;gap:7px;align-items:baseline;overflow-wrap:anywhere}
 .siteText>span{font-size:.9rem;color:var(--muted);text-align:center}
 .siteText>b,.phaseLink b{font-weight:500}
-.stageAdd{margin:8px 5px 3px}
+
 .phaseLinks{margin:12px 0 10px;padding:5px;background:var(--soft);border-radius:14px}
 .phaseLink{display:grid;width:100%;text-align:left;grid-template-columns:24px 1fr 75px 1fr;gap:6px;border-radius:11px;padding:11px;align-items:center;overflow-wrap:anywhere}
 .phaseLink span:last-child{text-align:right}
@@ -900,7 +900,7 @@ dialog::backdrop{background:rgb(18 18 22/.24);backdrop-filter:blur(3px)}
  .editGrid{grid-template-columns:1fr;gap:12px}
  .stationForm{gap:15px;margin-top:13px}
  .stationSet.phased{padding:12px 8px}
- .stageHeader{padding-left:7px}
+ .stageHeader{padding-left:7px;gap:6px}.stageHeader .phaseTitle{display:grid}.stageHeader .btn.sm{padding-inline:7px;font-size:.86rem}.stageHeader .flowActions{gap:0}
  .phaseLink{grid-template-columns:18px 1fr 54px;gap:3px 5px}
  .phaseLink span:last-child{grid-column:2/-1;text-align:left}
  .phaseLink span:nth-child(3){text-align:right}
@@ -3704,7 +3704,8 @@ function deviceRule(n,d){
   if(+s.cap>1)return `本站设有 ${s.cap} 个工位，使用这台设备时最多同时开放 1 个。`;
   return '仅此站使用。勾选其他站点后，各站将依次使用这台设备。'
  }
- return '可选多个站点。设备在测试和复位期间由当前工位或批次独占。'
+ if(selected.length>1)return `已选 ${selected.length} 个站点。各站依次使用，测试和复位期间其他站须等待。`;
+ return '可选多个站点。测试和复位期间，这台设备只能供一个工位或一批人使用。'
 }
 function resourceIssue(e){
  const d=e?.deviceDraft;
@@ -3940,9 +3941,13 @@ function config(page='global',index){
  }else{
   editing={next:structuredClone(state),title,tab,open:-1,changed:false,origin:draftOrigin(),showSplit:false,bulk:false}
  }
- if(previous?.deviceDraft){editing.tab='resources';openSetup();return}
+ if(previous?.deviceDraft||previous?.fresh){
+  editing.tab=previous.deviceDraft?'resources':previous.tab;openSetup();
+  if(page==='new'&&!previous.fresh)wrong('请先应用或取消未完成的编辑。');
+  return
+ }
  if(page==='new'){
-  if(previous){restorePending();toast('请先应用或取消未完成的编辑');return}
+  if(previous){restorePending();wrong('请先应用或取消未完成的编辑。');return}
   editing={next:emptyPlan(),title:'',tab:'global',open:-1,changed:false,fresh:true,origin:draftOrigin()}
  }
  if(index!=null){
@@ -3995,9 +4000,10 @@ function modeSelector(n){
  if(isStaged(e)){
   const list=phaseList(n);
   if(e.unify)return head+`<div class="confirmUnify">统一后将保留全部站点，并使用第一阶段的组织方式。<div class="flowActions">${dp('unify','保留分阶段','no','btn sm ghost')}${dp('unify','确认统一','yes','btn sm raised')}</div></div>`;
+  if(!n.stations.length)return head+`<p class="setHint">先设置第一阶段的站点。后续阶段可以选择不同的组织方式，全员完成上一阶段后一起进入下一阶段。</p>`;
   const steps=list.map((p,i)=>dp('phaseEdit',`<span>${i+1}</span><b>${esc(n.phases?.length?phaseName(p,i):e.firstPhaseName||'阶段 1')}</b><span>${p.count} 站</span><span>${esc(modeLabelFor(p))}</span>`,i,'phaseLink')).join('');
   return head+`<p class="setHint">全员完成上一阶段后，一起进入下一阶段。</p><div class="phaseLinks">${steps}</div>
-  <div class="flowActions">${dp('tab','管理站点','sites','btn ghost sm')}${dp('newPhase','添加阶段','','btn raised sm',list.length>=20?'disabled':'')}</div>`
+  <div class="flowActions">${dp('manageSites','管理站点','','btn ghost sm')}${dp('newPhase','添加阶段','','btn raised sm',list.length>=20?'disabled':'')}</div>`
  }
  return head+`<div class="modes"><div>${TestFlow.MODES.map((k,i)=>dp('mode',esc(k)+`<small data-est="${i}"></small>`,k,n.mode===k?'selected':'',`aria-pressed="${n.mode===k}"`)).join('')}</div></div>`+
  rotationControl(n,'',Math.min(+n.n,n.stations.filter(s=>s.enabled!==false).length))
@@ -4043,7 +4049,7 @@ function phaseEditor(n,i){
  <div><h3>阶段内站点</h3><p class="setHint">${esc(ss.map(s=>s.name).join('、')||'尚未添加站点')}</p></div>
  <div class="setLine">${dp('append','添加站点',i,'btn sm raised',n.stations.length>=20?'disabled':'')}
  ${i?dp('merge',editing.confirmMerge===i?'确认并入上一阶段':'并入上一阶段',i,'btn ghost sm'):""}</div>
- ${editing.confirmMerge===i?'<p class="setHint">合并后，本站点将采用上一阶段的组织方式。</p>':''}
+ ${editing.confirmMerge===i?'<p class="setHint">合并后，这一阶段的站点将采用上一阶段的组织方式。</p>':''}
  </div>`
 }
 function addPhasePanel(n){
@@ -4071,17 +4077,17 @@ function sitesSetup(e,n){
  if(e.bulk)return bulkPanel(n);
  let cursor=0;
  return `<div class="subHead"><h3>${multi?'阶段与站点':'测试站点'}</h3><div class="flowActions">${dp('bulkSwitch','批量录入','','btn ghost sm',all.length>=20?'disabled':'')}
- ${multi?dp('newPhase','添加阶段','','btn raised sm',phases.length>=20?'disabled':''):dp('new','添加站点','','btn raised sm',all.length>=20?'disabled':'')}</div></div>
+ ${multi?dp('newPhase','添加阶段','','btn raised sm',phases.length>=20||!all.length?'disabled':''):dp('new','添加站点','','btn raised sm',all.length>=20?'disabled':'')}</div></div>
  ${phases.map((p,pid)=>{
  const first=cursor;cursor+=p.count;
- const header=multi?`<div class="stageHeader">${dp('phaseEdit',`<strong>${esc(n.phases?.length?phaseName(p,pid):e.firstPhaseName||'阶段 1')}</strong><span>${esc(modeLabelFor(p))}</span>`,pid,'phaseTitle')}${dp('phaseEdit','编辑阶段',pid,'btn sm ghost')}</div>`:'';
+ const header=multi?`<div class="stageHeader">${dp('phaseEdit',`<strong>${esc(n.phases?.length?phaseName(p,pid):e.firstPhaseName||'阶段 1')}</strong><span>${esc(modeLabelFor(p))}</span>`,pid,'phaseTitle')}<div class="flowActions">${dp('phaseEdit','编辑阶段',pid,'btn sm ghost')}${dp('append','添加站点',pid,'btn sm raised',all.length>=20?'disabled':'')}</div></div>`:'';
  return `<section class="stationSet ${multi?'phased':''}" data-step="${pid}">${header}
- ${p.count?`<div class="slimGrid slimLabels"><span>站点名称</span><span>测试方式</span><span>容量</span><span>耗时</span><span></span></div>`:''}
+ ${p.count&&!multi?`<div class="slimGrid slimLabels"><span>站点名称</span><span>测试方式</span><span>容量</span><span>耗时</span><span></span></div>`:''}
  ${all.slice(first,cursor).map((s,k)=>{
  const i=first+k,b=s.kind==='batch';
  return dp('expand',`<span class="siteText"><span>${i+1}</span><b>${esc(s.name||'未命名站点')}</b></span><span>${b?'整批测试':'独立工位'}</span><span>${esc(s.cap)} ${b?'人/批':'个工位'}</span><span>${duration(Number(s.duration)||0)} / ${b?'批':'人'}</span><span class="rowLink">${s.enabled===false?'已停用':'编辑'}</span>`,i,'slimGrid slimButton'+(s.enabled===false?' inactive':''),`aria-label="编辑第 ${i+1} 站 ${esc(s.name)}"`)
  }).join('')}
- ${multi?`<div class="stageAdd">${dp('append','添加站点',pid,'btn sm raised',all.length>=20?'disabled':'')}</div>`:''}</section>`
+ </section>`
  }).join('')}
  ${!all.length&&!multi?'<div class="emptyStage">添加第一个测试站点，或从表格批量录入。</div>':''}`
 }
@@ -4194,7 +4200,9 @@ function resetSiteView(e){
  e.open=-1;e.showSplit=false;e.bulk=false;e.stage=null;e.remove=null;e.confirmMerge=null
 }
 function nextStep(e){
- return e.fresh&&!e.next.stations.length&&e.tab!=='sites'?'设置站点':e.fresh?'创建方案':'应用设置'
+ if(e.fresh&&!e.next.stations.length&&e.tab!=='sites')return '设置站点';
+ if(isStaged(e)&&e.next.stations.length&&!e.next.phases?.length&&!e.bulk&&!e.showSplit)return '添加下一阶段';
+ return e.fresh?'创建方案':'应用设置'
 }
 function cutHint(e){
  const select=$('#cutAt');if(!select)return;
@@ -4263,10 +4271,12 @@ function updateEdit(cmd,arg){
   e.unify=false;break;
  case 'backList':case 'clearBulk':
   if(cmd==='clearBulk')e.bulkNames='';
+  if(e.showSplit){e.newPhaseName='';e.newPhaseMode='';e.cutAt=null}
   if(e.bulk&&e.bulkNames?.trim()){wrong('请先添加到列表，或放弃本次录入。');return}
   if(e.open>=0&&n.stations[e.open]?.enabled!==false&&!n.stations[e.open]?.name?.trim()){wrong('请填写站点名称，或放弃添加。');focusForm('stations.'+e.open+'.name');return}
   resetSiteView(e);mutate=false;break;
  case 'expand':resetSiteView(e);e.open=i;mutate=false;focus='stations.'+i+'.name';break;
+ case 'manageSites':resetSiteView(e);e.tab='sites';mutate=false;break;
  case 'phaseEdit':
   resetSiteView(e);e.tab='sites';e.stage=i;mutate=false;break;
  case 'newPhase':
@@ -4332,10 +4342,16 @@ function updateEdit(cmd,arg){
 function applyEdit(){
  if(!editing||!commitDevice())return;
  const e=editing,n=e.next;
- if(e.showSplit){e.tab='sites';drawEdit(false);wrong('请先完成阶段划分，或返回站点列表。');return}
+ if(e.showSplit){e.tab='sites';drawEdit(false);wrong('请先添加阶段，或返回站点列表。');return}
  if(e.bulkNames?.trim()){resetSiteView(e);e.tab='sites';e.bulk=true;drawEdit(false);wrong('请先把批量录入的站点添加到列表，或放弃本次录入。');return}
+ if(e.fresh&&n.stations.length&&(!n.n||n.n<1||n.n>500||!Number.isInteger(+n.n))){e.tab='global';drawEdit(false,'n');wrong('请填写测试人数（1 至 500 的整数）。');return}
  if(e.fresh&&!n.stations.length&&e.tab!=='sites'){if(!n.n&&e.tab==='global'){wrong('请先填写测试人数');focusForm('n');return}updateEdit('tab','sites');return}
- if(isStaged(e)&&!n.phases?.length){e.tab='sites';resetSiteView(e);drawEdit(false);wrong('请添加第二个阶段，或在基本安排中选择全程统一。');return}
+ if(isStaged(e)&&!n.phases?.length){
+  e.tab='sites';
+  if(!n.stations.length){drawEdit(false);wrong('请先添加第一阶段的站点。');return}
+  if(e.open>=0&&!n.stations[e.open].name.trim()){drawEdit(false,'stations.'+e.open+'.name');wrong('请先填写站点名称。');return}
+  resetSiteView(e);e.showSplit=true;drawEdit(false);return
+ }
  const v=testDraft();if(!v.result){wrong(v.message||'请填写测试人数和站点。');return}
  n.stations.forEach(s=>{s.name=s.name.trim();if(s.equipment!=null)s.equipment=s.equipment.trim()});
  if(n.phases?.length)n.phases.forEach((p,i)=>p.name=p.name?.trim()||'阶段 '+(i+1));
@@ -4380,7 +4396,7 @@ root.addEventListener('input',e=>{
 });
 root.addEventListener('change',e=>{
  const el=e.target;if(!editing||!el.closest('#editorForm'))return;
- if(el.id==='cutAt'){editing.cutAt=el.value;cutHint(editing);return}
+ if(el.id==='cutAt'){editing.cutAt=el.value;cutHint(editing);savePending();return}
  if(el.id==='stationStage'){moveStationTo(editing,+el.value);return}
  if(el.id==='stationOrder'){
   const e=editing,n=e.next,a=anchors(n),to=+el.value;
@@ -4549,12 +4565,13 @@ function archiveDialog(){
  $('#archiveName').select()
 }
 function saveArchive(asNew=false){
- const name=titleOf($('#archiveName').value),old=savedPlan(),list=library();
+ let name=titleOf($('#archiveName').value);const old=savedPlan(),list=library();
+ if(asNew&&old&&old.title===name)name=titleOf(name.slice(0,44)+' 副本');
  if(!checked?.result){wrong('请先修正方案');return}
  const update=!asNew&&old&&!samePlan(old),id=update?old.planId:newSiteId();
  const next=recordOf({...pack(),title:name},id);
  if(!store(libKey,[next,...list.filter(v=>v.planId!==id)])){wrong('保存失败，请先导出 JSON 备份');return}
- activeId=id;title=name;hide();setupBar();persist();toast(update?'已更新方案':'已存入“我的方案”')
+ activeId=id;title=name;hide();setupBar();persist();toast(volatileStore.has(libKey)?'仅在本次会话中保留，请导出备份':update?'已更新方案':'已存入“我的方案”')
 }
 function removeDialog(i){
  const v=library()[i];if(!v)return;
@@ -4572,6 +4589,7 @@ function confirmLoad(file,source,fromLibrary=false){
  const next=normalizePlan(file),r=TestFlow.calculate(next),name=titleOf(file.title);
  if(!r.result)throw Error(r.errors[0].message);
  pendingFile={raw:next,title:name,id:fromLibrary?file.planId||null:null};
+ if(fromLibrary&&!file.planId)pendingFile.legacyContent=JSON.stringify(file);
  const save=hasPlan&&!samePlan(savedPlan());
  modal(source,`<h3>${esc(name)}</h3>
  <div class="quietbox">${kv('测试人数',next.n+' 人')}${kv('组织方式',esc(modeLabel(next)))}${kv('总时长',duration(r.result.actual))}</div>
@@ -4585,6 +4603,14 @@ function takeFile(){
   const list=library(),next=preserveCurrent(list);
   if(list!==next&&!store(libKey,next)){wrong('无法保存当前排程，请先导出 JSON 备份');return}
  }
+ if(pendingFile.legacyContent){
+  const list=library(),item=list.find(v=>JSON.stringify(v)===pendingFile.legacyContent);
+  if(item){
+   const refreshed=ensureIds(pendingFile.raw);
+   item.planId=newSiteId();item.stations=refreshed.stations;
+   if(store(libKey,list))pendingFile.id=item.planId
+  }
+ }
  hide();TFTables.reset();clearPending();
  past.length=future.length=0;activeId=pendingFile.id;const file=pendingFile.raw;usePlan(file,pendingFile.title);if(!file.optimizerContext)TFOpt.restore(null);
  pendingFile=null;people=false;compact=false;refreshSave();go('home');toast('已载入方案')
@@ -4592,7 +4618,7 @@ function takeFile(){
 $('#file').addEventListener('change',async e=>{
  let f=e.target.files?.[0];e.target.value='';if(!f)return;
  if(f.size>4000000){wrong('文件超过 4 MB，请核对是否为 TestFlow 方案');return}
- try{let file=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(!file.title)file.title=f.name.replace(/\.json$/i,'');confirmLoad(file,'导入方案')}catch{wrong('无法识别，请选择有效的 TestFlow JSON 文件')}
+ try{let file=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(!file.title)file.title=f.name.replace(/\.json$/i,'');confirmLoad(file,'导入方案')}catch{if(!root.open)showLibrary();wrong('无法识别，请选择有效的 TestFlow JSON 文件')}
 });
 function showExport(){
  modal('导出',`<p class="setHint">已应用的方案 · ${esc(title)} · 全部 ${state.n} 人</p><div class="filelist">${fileChoice('xlsx','table','Excel 工作簿','排程总览、人员排程、站点排程、到场安排') }${fileChoice('csv','file','CSV 明细','测试记录、整体休息与到场波次') }${fileChoice('json','save','JSON 方案备份','排程参数、指标和优化条件') }${fileChoice('offline','download','离线版 TestFlow','单个 HTML 文件，含当前方案')}</div>${message()}`)

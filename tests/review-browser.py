@@ -205,6 +205,66 @@ def main():
             expect(page.locator('#editorForm input[name^="stations."]')).to_have_count(0)
             expect(page.locator('#editorForm [data-draft="new"]:visible').first).to_be_visible()
 
+        def create_save_and_share():
+            page = attach()
+            modal = page.locator('#mainModal')
+            def click(cmd, val=None):
+                modal.locator(f'[data-draft="{cmd}"]'+('' if val is None else f'[data-pos="{val}"]')).click(timeout=4500)
+
+            def saved_copies():
+                return page.evaluate("JSON.parse(localStorage.getItem('testflow-library-v1'))")
+            page.locator('[data-ui="blank"]').click()
+            modal.locator('[name="planTitle"]').fill('现场联测')
+            modal.locator('[name="n"]').fill('3')
+            click('tab','sites')
+            click('bulkSwitch')
+            modal.locator('#bulkNames').fill('身高体重\t30\t1\n纵跳\t60\t1\n等长力量\t60\t1')
+            click('applyBulk')
+            expect(modal.locator('#estimate')).to_contain_text('4 分 30 秒')
+            click('expand',1)
+            expect(modal.locator('[name="stations.1.name"]')).to_have_value('纵跳')
+            expect(modal.locator('[name="stations.0.name"]')).to_have_count(0)
+            click('backList')
+            click('tab','resources')
+            modal.locator('[data-device="add"]').click()
+            modal.locator('#deviceName').fill('测力台')
+            for i in [1,2]:
+                modal.locator(f'[data-device-site="{i}"]').check()
+            expect(modal.locator('#estimate')).to_contain_text('6 分 30 秒')
+            modal.locator('[data-device="done"]').click()
+            click('tab','global')
+            click('scope','staged')
+            click('newPhase')
+            modal.locator('[name="newPhaseName"]').fill('运动表现')
+            modal.locator('[name="newPhaseMode"]').select_option('分组轮转')
+            click('cutHere')
+            click('rotation','phases.1.independent')
+            click('backList')
+            expect(modal.locator('#estimate')).to_contain_text('7 分 30 秒')
+            modal.locator('[data-ui="applyEdit"]').click()
+            expect(modal).to_be_hidden()
+            assert saved(page)['version'] == 5 and saved(page)['phases'][1]['rotation'] == 'independent'
+            assert len(saved_copies()) == 1 and saved_copies()[0]['n'] == 3
+            page.reload()
+            open_settings(page)
+            modal.locator('[name="n"]').fill('4')
+            modal.locator('[data-ui="applyEdit"]').click()
+            page.locator('[data-ui="archive"]').click()
+            modal.locator('[data-ui="saveAs"]').click()
+            assert [p['n'] for p in saved_copies()] == [4,3]
+            assert [p['title'] for p in saved_copies()] == ['现场联测 副本','现场联测']
+            page.locator('[data-ui="library"]').click()
+            modal.locator('[data-ui="load"][data-val="1"]').click()
+            modal.locator('[data-ui="confirmLoad"]').click()
+            assert saved(page)['n'] == 3 and len(saved_copies()) == 2
+            assert saved(page)['stations'][1]['equipment'] == '测力台'
+            open_settings(page)
+            modal.locator('[name="n"]').fill('6')
+            modal.locator('[data-ui="applyEdit"]').click()
+            page.locator('[data-ui="archive"]').click()
+            modal.locator('[data-ui="saveArchive"]').click()
+            assert [p['n'] for p in saved_copies()] == [6,4]
+
         def drag_selection():
             page = attach(plan(stations=[station('站点甲'), station('站点乙')]))
             ids = [s['id'] for s in saved(page)['stations']]
@@ -560,6 +620,7 @@ def main():
             capture(page, 'offline-file.png')
 
         run('Empty home creates a fresh draft without presets and requires a station', empty_workbench)
+        run('Create, preview and save a staged plan with one device, then copy, reopen and update', create_save_and_share)
         run('Migrated station IDs survive reload and dragging out of a dialog keeps edits open', drag_selection)
         run('Hidden lead changes invalidate cached candidates and confirmation uses 840 seconds / 7 people', hidden_lead_cache)
         run('Shared resources remain blocked after participant/mode edits and reload', shared_sticky)

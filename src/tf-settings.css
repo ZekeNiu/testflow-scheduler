@@ -95,8 +95,8 @@
 .settings .stationForm .setLine{margin:5px 0 -10px}
 .settings .stationForm .rotSelect{margin-top:0}
 .settings .stationForm .seg{min-height:41px}
-.subHead,.stationSecondary,.stageHeader,.stageAdd,.stationTitleLine,.flowActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.flowActions,.stageAdd{justify-content:flex-end;gap:6px}
+.subHead,.stationSecondary,.stageHeader,.stationTitleLine,.flowActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.flowActions{justify-content:flex-end;gap:6px}
 .stationForm{display:grid;gap:19px;margin-top:18px}
 .stationTitleLine .infield{flex:1}
 .stationTitleLine .togglefield{align-self:end;min-height:41px;padding:0 8px}
@@ -106,7 +106,7 @@
 .siteEquipment{overflow-wrap:anywhere}
 .stationSet{margin-top:16px}
 .stationSet.phased{margin:16px 0 0;padding:13px 12px 11px;background:var(--soft);border-radius:18px}
-.stageHeader{padding-left:10px;margin-bottom:9px}
+.stageHeader{padding-left:10px;margin-bottom:5px}.stageHeader .flowActions{flex:none}
 .stageHeader .phaseTitle{display:flex;align-items:baseline;text-align:left;gap:14px;overflow-wrap:anywhere;flex-wrap:wrap;row-gap:3px}
 .phaseTitle strong{font-weight:550}
 .phaseTitle span,.rowLink,.slimLabels,.slimButton.inactive,.phaseLink span{font-size:.92rem;color:var(--muted)}
@@ -122,7 +122,7 @@
 .siteText{display:grid;grid-template-columns:22px 1fr;gap:7px;align-items:baseline;overflow-wrap:anywhere}
 .siteText>span{font-size:.9rem;color:var(--muted);text-align:center}
 .siteText>b,.phaseLink b{font-weight:500}
-.stageAdd{margin:8px 5px 3px}
+
 .phaseLinks{margin:12px 0 10px;padding:5px;background:var(--soft);border-radius:14px}
 .phaseLink{display:grid;width:100%;text-align:left;grid-template-columns:24px 1fr 75px 1fr;gap:6px;border-radius:11px;padding:11px;align-items:center;overflow-wrap:anywhere}
 .phaseLink span:last-child{text-align:right}
@@ -143,7 +143,7 @@
  .editGrid{grid-template-columns:1fr;gap:12px}
  .stationForm{gap:15px;margin-top:13px}
  .stationSet.phased{padding:12px 8px}
- .stageHeader{padding-left:7px}
+ .stageHeader{padding-left:7px;gap:6px}.stageHeader .phaseTitle{display:grid}.stageHeader .btn.sm{padding-inline:7px;font-size:.86rem}.stageHeader .flowActions{gap:0}
  .phaseLink{grid-template-columns:18px 1fr 54px;gap:3px 5px}
  .phaseLink span:last-child{grid-column:2/-1;text-align:left}
  .phaseLink span:nth-child(3){text-align:right}
